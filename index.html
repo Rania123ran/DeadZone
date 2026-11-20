@@ -1,0 +1,240 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>DeadZone Co-Pilot | Hybrid AI Travel Assistant</title>
+  <style>
+    :root {
+      --bg: #0f172a;
+      --card-bg: #1e293b;
+      --border: #334155;
+      --text: #f8fafc;
+      --text-muted: #94a3b8;
+      --primary: #38bdf8;
+      --accent: #f59e0b;
+      --success: #22c55e;
+      --danger: #ef4444;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      padding: 24px 16px;
+      line-height: 1.5;
+    }
+    .container {
+      max-width: 920px;
+      margin: 0 auto;
+    }
+    header {
+      margin-bottom: 20px;
+      border-bottom: 1px solid var(--border);
+      padding-bottom: 16px;
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-end;
+      flex-wrap: wrap;
+      gap: 12px;
+    }
+    h1 { font-size: 1.8rem; margin-bottom: 4px; }
+    .badge {
+      display: inline-block;
+      padding: 3px 8px;
+      border-radius: 9999px;
+      font-size: 0.75rem;
+      font-weight: 600;
+      background: #0369a1;
+      color: #e0f2fe;
+      margin-right: 6px;
+    }
+    .top-nav {
+      display: flex;
+      gap: 8px;
+      margin-bottom: 20px;
+      background: #1e293b;
+      padding: 6px;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+      width: fit-content;
+    }
+    .nav-btn {
+      padding: 8px 16px;
+      border-radius: 6px;
+      border: none;
+      font-weight: 600;
+      font-size: 0.9rem;
+      cursor: pointer;
+      transition: background 0.2s;
+    }
+    .card {
+      background: var(--card-bg);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 20px;
+      margin-bottom: 20px;
+    }
+    .card h2 {
+      font-size: 1.2rem;
+      margin-bottom: 12px;
+      color: var(--primary);
+    }
+    .grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+      gap: 12px;
+      margin-bottom: 12px;
+    }
+    .stat {
+      background: rgba(15, 23, 42, 0.6);
+      padding: 12px;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+    }
+    .stat-label {
+      font-size: 0.75rem;
+      text-transform: uppercase;
+      color: var(--text-muted);
+      letter-spacing: 0.05em;
+    }
+    .stat-value {
+      font-size: 1.05rem;
+      font-weight: 600;
+      margin-top: 4px;
+    }
+    .button-group {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+      margin-top: 16px;
+    }
+    button.action {
+      background: var(--primary);
+      color: #0f172a;
+      border: none;
+      padding: 10px 16px;
+      font-weight: 600;
+      border-radius: 6px;
+      cursor: pointer;
+      font-size: 0.9rem;
+    }
+    button.action.secondary {
+      background: #475569;
+      color: #f8fafc;
+    }
+    button.action.accent {
+      background: var(--accent);
+      color: #0f172a;
+    }
+    #test-output {
+      margin-top: 16px;
+      white-space: pre-wrap;
+      font-size: 0.9rem;
+    }
+    code {
+      background: rgba(0,0,0,0.3);
+      padding: 2px 5px;
+      border-radius: 4px;
+      font-family: monospace;
+      color: #e2e8f0;
+    }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <header>
+      <div>
+        <div>
+          <span class="badge">#BuildHybridAI 2026</span>
+          <span class="badge">Firebase AI Logic</span>
+          <span class="badge">DeadZone Co-Pilot</span>
+        </div>
+        <h1 style="margin-top: 8px;">DeadZone Co-Pilot</h1>
+        <p style="color: var(--text-muted); font-size: 0.95rem;">
+          Offline-first hybrid travel assistant: On-device Gemini Nano + Cloud Gemini
+        </p>
+      </div>
+
+      <!-- Main Navigation Switcher -->
+      <div class="top-nav">
+        <button id="view-btn-ui" class="nav-btn" style="background: #38bdf8; color: #0f172a;">
+          📱 Frontend UI (src/ui)
+        </button>
+        <button id="view-btn-eval" class="nav-btn" style="background: #334155; color: #f8fafc;">
+          ⚙️ AI Logic & Capability Tester (src/eval)
+        </button>
+      </div>
+    </header>
+
+    <!-- SECTION 1: FRONTEND UI SHELL (Teammate works here) -->
+    <main id="view-ui-section">
+      <div id="app-ui-container">
+        <!-- Rendered by src/ui/index.ts -->
+      </div>
+    </main>
+
+    <!-- SECTION 2: BACKEND & NANO CAPABILITY TESTER -->
+    <section id="view-eval-section" style="display: none;">
+      <div class="card">
+        <h2>1. System Capabilities & Verification</h2>
+        <div class="grid">
+          <div class="stat">
+            <div class="stat-label">Browser Platform</div>
+            <div class="stat-value" id="is-chrome">Checking...</div>
+          </div>
+          <div class="stat">
+            <div class="stat-label">Gemini Nano (Prompt API)</div>
+            <div class="stat-value" id="nano-status">Checking...</div>
+          </div>
+          <div class="stat">
+            <div class="stat-label">Network Status</div>
+            <div class="stat-value" id="online-status">Checking...</div>
+          </div>
+          <div class="stat">
+            <div class="stat-label">App Check Token</div>
+            <div class="stat-value" id="app-check-debug" style="font-size: 0.85rem;">Checking...</div>
+          </div>
+          <div class="stat">
+            <div class="stat-label">Cloud Model Target</div>
+            <div class="stat-value" id="cloud-model-name">Checking...</div>
+          </div>
+        </div>
+        <p id="capability-details" style="color: var(--text-muted); font-size: 0.9rem; margin-top: 8px;">
+          Checking capabilities...
+        </p>
+      </div>
+
+      <div class="card">
+        <h2>2. Real Inference Test (Firebase AI Logic)</h2>
+        <p style="color: var(--text-muted); font-size: 0.9rem;">
+          Tests real inference through Firebase AI Logic. The SDK reports the exact execution source (<code>on_device</code> vs <code>in_cloud</code>) via <code>result.response.inferenceSource</code>.
+        </p>
+
+        <div class="button-group">
+          <button class="action" id="btn-test-nano">Test Real On-Device Call (ONLY_ON_DEVICE)</button>
+          <button class="action secondary" id="btn-test-qa">Test Prefer On-Device Call (PREFER_ON_DEVICE)</button>
+          <button class="action accent" id="btn-download-nano">Initialize Device Model</button>
+        </div>
+
+        <div id="test-output">Click a button above to run real inference.</div>
+      </div>
+
+      <div class="card" style="border-left: 4px solid var(--accent);">
+        <h2 style="color: var(--accent);">Chrome Flags Guide for Gemini Nano</h2>
+        <p style="font-size: 0.9rem; margin-bottom: 8px;">
+          To enable local on-device Gemini Nano in Chrome Desktop:
+        </p>
+        <ol style="margin-left: 20px; font-size: 0.9rem; color: var(--text-muted); line-height: 1.8;">
+          <li>Navigate to <code>chrome://flags/#prompt-api-for-gemini-nano</code> &rarr; set to <strong>Enabled</strong>.</li>
+          <li>Navigate to <code>chrome://flags/#optimization-guide-on-device-model</code> &rarr; set to <strong>Enabled BypassPerfRequirement</strong>.</li>
+          <li>Relaunch Chrome.</li>
+          <li>Visit <code>chrome://components</code> &rarr; find <strong>Optimization Guide On Device Model</strong> &rarr; click <strong>Check for update</strong> until status is "Up-to-date".</li>
+        </ol>
+      </div>
+    </section>
+  </div>
+
+  <script type="module" src="/src/main.ts"></script>
+</body>
+</html>
