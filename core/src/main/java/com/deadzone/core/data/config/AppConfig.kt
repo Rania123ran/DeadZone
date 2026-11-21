@@ -6,7 +6,7 @@ package com.deadzone.core.data.config
  */
 data class AppConfig(
     // Valid models from https://firebase.google.com/docs/ai-logic/models (e.g. gemini-3.5-flash-lite, gemini-3.8-flash, gemini-3.0-flash)
-    val cloudModelName: String = "gemini-3.5-flash-lite",
+    val cloudModelName: String = "gemini-3.8-flash",
     val cloudGroundingModelName: String = "gemini-3.8-flash",
     val pingUrl: String = "https://www.google.com/generate_204",
     val pingTimeoutMs: Long = 3000L,

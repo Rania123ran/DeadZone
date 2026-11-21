@@ -5,7 +5,14 @@ import com.deadzone.core.domain.model.Fact
 
 data class ModelOutput(
     val rawText: String,
-    val source: AskResult.Path
+    val source: AskResult.Path,
+    val modelName: String = when (source) {
+        AskResult.Path.ON_DEVICE -> "On-Device: Gemini Nano (PREVIEW_FAST)"
+        AskResult.Path.CLOUD -> "Cloud: gemini-3.8-flash"
+        AskResult.Path.STATIC -> "Static Emergency Protocol"
+        AskResult.Path.QUEUED -> "Offline Reconnect Queue"
+        AskResult.Path.RETRIEVAL_ONLY -> "Retrieval Only"
+    }
 )
 
 interface InferenceEngine {

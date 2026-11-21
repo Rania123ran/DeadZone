@@ -1,14 +1,15 @@
 *.iml
 .gradle
-/local.properties
+local.properties
 /.idea/
 .DS_Store
-/build
+build/
 /captures
 .externalNativeBuild
 .cxx
 *.apk
 *.aab
+.kotlin/
 
 # App Check & Firebase Secrets
 app/google-services.json

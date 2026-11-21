@@ -1,12 +1,14 @@
 # 🏔️ DeadZone Co-Pilot
 
 [![License](https://img.shields.io/badge/License-Apache_2.0-blue.svg)](LICENSE)
-[![Build](https://img.shields.io/badge/Build-Passing-brightgreen.svg)]()
-[![Hackathon](https://img.shields.io/badge/Hackathon-%23BuildHybridAI%202026-orange.svg)]()
+[![Platform](https://img.shields.io/badge/Platform-Android_Native-green.svg)]()
+[![Jetpack Compose](https://img.shields.io/badge/UI-Jetpack_Compose_Material_3-blue.svg)]()
+[![Gemini Nano](https://img.shields.io/badge/On--Device_AI-Gemini_Nano_4-purple.svg)]()
+[![Hackathon](https://img.shields.io/badge/Hackathon-%23BuildHybridAI_2026-orange.svg)]()
 
-> **Offline-First Hybrid Travel Assistant** built with **Firebase AI Logic** (Gemini Nano on-device in Chrome + Cloud Gemini).
+> **Offline-First Hybrid Travel Assistant for Android** built with **Firebase AI Logic** (`firebase-ai-ondevice` Gemini Nano 4 via Google AICore + Cloud Gemini `gemini-3.8-flash` fallback).
 
-Designed for zero-connectivity journeys (e.g. Manali &rarr; Leh highway), DeadZone Co-Pilot lets travelers prepare online, travel completely offline with strict verbatim grounding, and auto-sync on reconnect.
+Designed for high-altitude Himalayan mountain dead zones (such as the 474 km **Manali → Leh Highway** crossing Atal Tunnel, Baralacha La, and Tanglang La), DeadZone Co-Pilot allows travelers to prepare pre-flight packs online, travel completely offline with strict verbatim hallucination guards, and automatically batch-sync pending questions via WorkManager upon signal restoration.
 
 ---
 
@@ -14,30 +16,41 @@ Designed for zero-connectivity journeys (e.g. Manali &rarr; Leh highway), DeadZo
 
 ```mermaid
 flowchart TD
-    subgraph OnlinePreparation ["1. Online (Before Departure)"]
-        A[User Documents: PDFs & Tickets] --> B[Cloud Gemini Structured Ingestion]
-        B --> C[Dead-Zone Route Pack Generator]
-        C --> D[(Local IndexedDB Facts Vault)]
+    subgraph PreFlight ["1. Online Pre-Flight (Before Departure)"]
+        A["Travel Bookings & Tickets"] --> B["DeadZoneCore Fact Ingestion"]
+        C["Route Dead-Zone Pack Builder"] --> D[("Local Room Database (deadzone_copilot.db)")]
+        B --> D
     end
 
-    subgraph OfflineTravel ["2. Offline Travel (Dead Zone)"]
-        E[Traveler Question] --> F[Deterministic Router]
-        F -->|Emergency Keywords| G[Instant Static Emergency Card]
-        F -->|Live Intent: open now / traffic| H[Offline Queue: Needs Live Info]
-        F -->|Travel Itinerary Query| I[BM25 + Synonym Retrieval]
-        I -->|Below Threshold| J[not_in_docs: No Model Call]
-        I -->|Top Facts| K[Chrome Gemini Nano: On-Device QA]
-        K --> L[Guard Verification: Fact ID + Verbatim Quote]
-        L -->|Pass| M[Answered + Verbatim Citation Badge]
-        L -->|Fail / Invented| N[Downgrade to not_in_docs]
+    subgraph OfflineTravel ["2. Offline Travel (Mountain Dead Zone)"]
+        E["Traveler Question in Co-Pilot"] --> F{"Deterministic QuestionRouter"}
+        F -->|Emergency SOS: 112 / 1077| G["Instant Static Emergency Card + Regional Disclaimer"]
+        F -->|Live Intent: open now / road status / petrol price| H["Offline Room Queue (QUEUED Status)"]
+        F -->|Travel Itinerary / Booking Query| I["BM25 Keyword & Synonym Retrieval"]
+        I -->|No Local Match| J["Safe Refusal: NOT_IN_DOCS (Zero Hallucination)"]
+        I -->|Top Scored Facts| K["On-Device Gemini Nano 4 (PREVIEW_FAST via AICore)"]
+        K --> L{"VerbatimGuard Validation"}
+        L -->|Pass: Exact Fact Quote & Verified Numbers| M["ANSWERED + Verbatim Citation Badge"]
+        L -->|Fail / Invented Quote| N["Downgrade to NOT_IN_DOCS (Prevents Misinformation)"]
     end
 
-    subgraph ReconnectSync ["3. Reconnect (Signal Restored)"]
-        O[Connectivity Probe: 2x RTT Ping] --> P[Flush Queue: ONE Batched Cloud Request]
-        P --> Q[Grounded Answers + Itinerary Patches]
-        Q --> D
+    subgraph ReconnectAutoSync ["3. Reconnect & Auto-Sync (Signal Restored)"]
+        O["ConnectivityMonitor (Active 2x RTT Probe)"] -->|Transition to ONLINE| P["WorkManager Auto-Trigger (NetworkType.CONNECTED)"]
+        P --> Q["BatchFlushWorker: ONE Batched Cloud Request (gemini-3.8-flash + Maps Grounding)"]
+        Q --> R["Room Queue Updated from QUEUED to ANSWERED with Verbatim Quotes"]
+        R --> S["Live UI Flow Update in Offline Center & Home Dashboard"]
     end
 ```
+
+---
+
+## 📱 Hardware & On-Device AI Configuration
+
+- **Target Device**: Samsung Galaxy S24 FE / Pixel 8+ running Android 14+ (API 34+ / API 37 supported).
+- **On-Device Engine**: Google AICore (`com.google.android.aicore`) powering **Gemini Nano 4** via `FirebaseAIOnDevice` (`PREVIEW_FAST`).
+- **Cloud Fallback**: Supported current models (`gemini-3.8-flash`, `gemini-3.5-flash-lite`) configured with Google Search and Google Maps grounding tools.
+- **Replay Protection**: Firebase App Check enforced with `DebugAppCheckProviderFactory` for judging and development.
+- **Interactive Hardware Test Harness**: An interactive 5-step test suite (`DebugActivity`) is integrated directly into the app (Settings &rarr; Launch Hardware Diagnostics) to test AICore status, stream model download progress, warm up inference, and verify raw pipeline outputs.
 
 ---
 
@@ -45,108 +58,97 @@ flowchart TD
 
 ```
 .
-├── src/
-│   ├── core/                  # BACKEND / AI-LOGIC PACKAGE
-│   │   ├── index.ts           # Public API & contract exports
-│   │   ├── types.ts           # Core types (Fact, AskResult, Repository, etc.)
-│   │   ├── config.ts          # Config loader (cloud model, probe, retrieval)
-│   │   ├── firebase.ts        # Firebase AI Logic init & model mode factories
-│   │   ├── capabilities.ts    # Nano detection & device model warmup
-│   │   ├── repository.ts      # InMemoryRepository & IndexedDBRepository
-│   │   ├── retrieval.ts       # BM25 + travel synonyms + chunking (Phase 1)
-│   │   ├── router.ts          # Deterministic pre-LLM router (Phase 1)
-│   │   ├── guard.ts           # Verbatim quote & number hallucination guard (Phase 1)
-│   │   ├── qa.ts              # Gemini Nano prompt & JSON schema (Phase 2)
-│   │   ├── queue.ts           # Persistent offline question queue (Phase 3)
-│   │   ├── sync.ts            # Batched cloud flush & patches (Phase 3)
-│   │   ├── ingest.ts          # pdf.js + cloud structured extraction (Phase 4)
-│   │   ├── pack.ts            # Route dead-zone pack builder (Phase 4)
-│   │   └── logs.ts            # Audit RunLog tracking
-│   ├── ui/                    # FRONTEND WORKSPACE (For UI Teammate)
-│   │   ├── README.md          # 📖 Complete UI Developer Integration Guide
-│   │   ├── index.ts           # UI entry point & mountApp()
-│   │   ├── app.ts             # Interactive UI shell (Chat, Facts Vault, Queue)
-│   │   ├── sample-data.ts     # Realistic fake Manali->Leh itinerary data
-│   │   └── types.ts           # UI state models
-│   ├── eval/                  # EVALUATION & CAPABILITY BENCHMARK
-│   │   ├── capability-page.ts # Capability inspector & real on-device runner
-│   │   ├── sample-trip.json   # 30-question eval itinerary dataset
-│   │   └── questions.json     # Labeled evaluation questions
-│   └── main.ts                # Application root with view switching
-├── tests/                     # Unit test suites (FakeEngine in Vitest)
-├── index.html                 # Main web container
-├── package.json               # Dependencies & scripts
-├── tsconfig.json              # Strict TypeScript config (no implicit any)
-├── vite.config.ts             # Vite bundler config with path aliases (@core, @ui)
-└── vitest.config.ts           # Vitest configuration
+├── app/                                # ANDROID APPLICATION MODULE
+│   ├── src/main/java/com/deadzone/app/
+│   │   ├── DeadZoneApp.kt              # Application class (App Check & Core singleton)
+│   │   ├── MainActivity.kt             # Jetpack Compose Edge-to-Edge entry point
+│   │   ├── DebugActivity.kt            # 5-step AICore / Gemini Nano hardware harness
+│   │   └── ui/
+│   │       ├── screens/
+│   │       │   ├── HomeScreen.kt       # Live connectivity state & readiness snapshot
+│   │       │   ├── AssistantScreen.kt  # Co-Pilot chat with verbatim citation badges
+│   │       │   ├── TripsScreen.kt      # Pre-flight pack builder & custom fact ingestion
+│   │       │   ├── OfflineScreen.kt    # Live Room queue observer & emergency cards
+│   │       │   └── SettingsScreen.kt   # Hardware diagnostics & engine telemetry
+│   │       ├── components/             # Reusable Material 3 cards, badges, chips
+│   │       └── theme/                  # High-contrast expedition navy theme
+│   ├── src/main/res/                   # Layouts, icons, and XML manifests
+│   └── build.gradle.kts                # Application build config with Compose BoM
+├── core/                               # ANDROID LIBRARY MODULE (ENGINE & AI LOGIC)
+│   ├── src/main/java/com/deadzone/core/
+│   │   ├── DeadZoneCore.kt             # Public facade coordinating AI, Room, and Sync
+│   │   ├── ai/
+│   │   │   ├── FirebaseAIManager.kt    # Firebase AI Logic & AICore on-device bindings
+│   │   │   ├── VerbatimGuard.kt        # Strict quote & hallucination guard
+│   │   │   ├── QAPromptBuilder.kt      # Schema-constrained prompt templates
+│   │   │   └── FakeEngine.kt           # Deterministic engine for offline unit tests
+│   │   ├── data/
+│   │   │   ├── db/                     # Room AppDatabase, DAOs, and Entities
+│   │   │   └── config/                 # AppConfig (cloud models, timeouts, ping URLs)
+│   │   ├── connectivity/               # Active RTT signal monitor
+│   │   ├── router/                     # Deterministic pre-LLM question router
+│   │   ├── retrieval/                  # BM25 scoring with Himalayan travel synonyms
+│   │   └── sync/                       # WorkManager BatchFlushWorker & SyncManager
+│   └── src/test/java/com/deadzone/core/
+│       └── CoreLogicTest.kt            # Unit tests for router, guard, retrieval & queue
+├── mobile/                             # ARCHIVED PRELIMINARY PROTOTYPE
+│   └── README.md                       # Documentation on initial React Native exploration
+├── gradle/                             # Gradle wrapper & libs.versions.toml
+├── build.gradle.kts                    # Root build configuration
+├── settings.gradle.kts                 # Subproject declarations (:app, :core)
+└── LICENSE                             # Apache License 2.0
 ```
 
 ---
 
-## 🤝 For the Frontend Teammate
+## 🛠️ Build & Installation Instructions
 
-All backend capabilities are exported from `@core`. You can import and use them anywhere in `src/ui`:
+### 1. Prerequisites
+- Android Studio Ladybug / Meerkat or later
+- JDK 17 or JDK 21
+- Android SDK 35 (Android 15) or 37 (Android 17)
 
-```typescript
-import {
-  ask,
-  ingestText,
-  ingestImage,
-  extractPdfText,
-  buildPack,
-  getQueue,
-  flushQueue,
-  onConnectivityChange,
-  type AskResult,
-  type Fact
-} from '@core';
+### 2. Configure Firebase
+1. Create a Firebase project in the [Firebase Console](https://console.firebase.google.com/).
+2. Add an Android app with package name `com.deadzone.app`.
+3. Download `google-services.json` and place it in the `app/` directory:
+   ```bash
+   cp /path/to/downloaded/google-services.json app/google-services.json
+   ```
+   *(Note: `app/google-services.json` and `local.properties` are strictly gitignored to protect secrets).*
+
+### 3. Run Unit Tests
+Verify core retrieval, hallucination guards, question router, and queued status reporting:
+```bash
+./gradlew :core:testDebugUnitTest
 ```
 
-See **[`src/ui/README.md`](file:///Users/balajimali/Developer/Experiments/hackathons/src/ui/README.md)** for detailed component recipes, status definitions, and citation rendering tips!
-
----
-
-## 🚀 Getting Started
-
-### 1. Install Dependencies
+### 4. Build and Install Debug APK
+Build the debug APK:
 ```bash
-npm install
+./gradlew :app:assembleDebug
 ```
-
-### 2. Configure Environment
+Install directly onto your connected Android device (e.g. Samsung Galaxy S24 FE):
 ```bash
-cp .env.example .env
-```
-*(Default values work out-of-the-box for local testing with App Check debug mode).*
-
-### 3. Run Dev Server
-```bash
-npm run dev
-```
-Open **`http://localhost:5173`** in Chrome Desktop.
-
-- **Tab 1 ("Frontend UI")**: The traveler interface built in `src/ui`.
-- **Tab 2 ("AI Logic & Capability Tester")**: Runs real on-device calls and displays Prompt API status.
-
-### 4. Run Unit Tests & Type Check
-```bash
-npm test          # Runs Vitest unit tests
-npm run build     # Runs tsc --noEmit && vite build
+./gradlew :app:installDebug
 ```
 
 ---
 
-## 🛠️ Enabling Chrome Gemini Nano on Mac/Windows
+## 🛡️ Hackathon Evaluation Checklist
 
-To run on-device inference with Chrome's built-in Prompt API:
-1. Open Chrome Desktop (version 128+ or Canary).
-2. Go to `chrome://flags/#prompt-api-for-gemini-nano` &rarr; set to **Enabled**.
-3. Go to `chrome://flags/#optimization-guide-on-device-model` &rarr; set to **Enabled BypassPerfRequirement**.
-4. Relaunch Chrome.
-5. Go to `chrome://components` &rarr; locate **Optimization Guide On Device Model** &rarr; click **Check for update** until the status is up-to-date.
+| Evaluation Criterion | Implementation | Status |
+| :--- | :--- | :--- |
+| **On-Device Gemini Nano** | `firebase-ai-ondevice:16.0.0-beta08` via Google AICore (`PREVIEW_FAST`) | ✅ Verified |
+| **Supported Cloud Fallback** | `gemini-3.8-flash` with Search & Maps grounding | ✅ Verified |
+| **Hallucination Prevention** | Strict `VerbatimGuard` requires verbatim quote matching source fact | ✅ Verified |
+| **Offline Question Queue** | Room SQLite persistent queue with auto WorkManager flush on reconnect | ✅ Verified |
+| **Custom Trip Notes** | User-added pre-flight facts indexed dynamically by BM25 | ✅ Verified |
+| **Security & Anti-Abuse** | Firebase App Check with `DebugAppCheckProviderFactory` | ✅ Verified |
+| **Emergency Helplines** | Static official cards (`112`, `1077`) with local verification disclaimers | ✅ Verified |
 
 ---
 
 ## 📜 License
 
-[Apache License 2.0](LICENSE) - Free to use, modify, and distribute.
+Distributed under the [Apache License 2.0](LICENSE).

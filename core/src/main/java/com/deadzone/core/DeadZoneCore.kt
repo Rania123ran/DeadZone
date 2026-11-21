@@ -1,7 +1,7 @@
 package com.deadzone.core
 
 import android.content.Context
-import androidx.room.Room
+import android.util.Log
 import com.deadzone.core.ai.*
 import com.deadzone.core.connectivity.ConnectivityMonitor
 import com.deadzone.core.data.config.AppConfig
@@ -17,12 +17,16 @@ import com.deadzone.core.domain.model.*
 import com.deadzone.core.router.QuestionRouter
 import com.deadzone.core.router.RouterDecision
 import com.deadzone.core.sync.SyncManager
-import com.google.firebase.ai.OnDeviceModelStatus
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.util.UUID
+
+private const val TAG = "DeadZoneCore"
 
 /**
  * Public Facade for the DeadZone Co-Pilot AI Logic package.
@@ -35,11 +39,9 @@ class DeadZoneCore(
     private val customDatabase: AppDatabase? = null
 ) {
 
-    val database: AppDatabase = customDatabase ?: Room.databaseBuilder(
-        context.applicationContext,
-        AppDatabase::class.java,
-        "deadzone_copilot.db"
-    ).fallbackToDestructiveMigration().build()
+    private val coreScope = CoroutineScope(Dispatchers.IO + SupervisorJob())
+
+    val database: AppDatabase = customDatabase ?: AppDatabase.getInstance(context.applicationContext)
 
     val aiManager: FirebaseAIManager = FirebaseAIManager(context.applicationContext, config)
     private val activeEngine: InferenceEngine = customEngine ?: aiManager
@@ -49,6 +51,29 @@ class DeadZoneCore(
 
     // Reactive Flows for UI Observation
     val connectivity: Flow<ConnectivityState> = connectivityMonitor.state
+
+    init {
+        // Automatic Reconnect Queue Flush:
+        // When device transitions from OFFLINE or WEAK to ONLINE, trigger WorkManager batch flush
+        coreScope.launch {
+            var previousState = connectivityMonitor.state.value
+            connectivityMonitor.state.collect { currentState ->
+                if (previousState != ConnectivityState.ONLINE && currentState == ConnectivityState.ONLINE) {
+                    Log.i(TAG, "Network connection restored (transitioned to ONLINE). Scheduling auto-reconnect batch flush.")
+                    try {
+                        val pending = database.queueDao().getPendingQueue()
+                        if (pending.isNotEmpty()) {
+                            val activeTripId = pending.firstOrNull()?.tripId ?: "manali-leh-2026"
+                            syncManager.schedulePeriodicFlush(activeTripId)
+                        }
+                    } catch (e: Exception) {
+                        Log.w(TAG, "Notice during auto-reconnect trigger: ${e.message}")
+                    }
+                }
+                previousState = currentState
+            }
+        }
+    }
 
     fun observeQueue(tripId: String): Flow<List<QueuedQuestion>> {
         return database.queueDao().observeQueueForTrip(tripId).map { list ->
@@ -98,7 +123,7 @@ class DeadZoneCore(
                         tripId = tripId,
                         question = question,
                         createdAt = System.currentTimeMillis(),
-                        status = QueuedQuestion.QueueStatus.PENDING.name,
+                        status = QueuedQuestion.QueueStatus.QUEUED.name,
                         attempts = 0,
                         answer = null
                     )
@@ -154,7 +179,7 @@ class DeadZoneCore(
                                 tripId = tripId,
                                 question = question,
                                 createdAt = System.currentTimeMillis(),
-                                status = QueuedQuestion.QueueStatus.PENDING.name,
+                                status = QueuedQuestion.QueueStatus.QUEUED.name,
                                 attempts = 0,
                                 answer = null
                             )
@@ -166,7 +191,7 @@ class DeadZoneCore(
                                 timestamp = System.currentTimeMillis(),
                                 question = question,
                                 tripId = tripId,
-                                path = modelOutput.source,
+                                path = AskResult.Path.QUEUED,
                                 status = AskResult.Status.QUEUED,
                                 latencyMs = latency,
                                 retrievedFactIds = retrievedFactIds,
@@ -176,9 +201,11 @@ class DeadZoneCore(
                         return@withContext AskResult(
                             status = AskResult.Status.QUEUED,
                             answer = parsed.answer ?: "Question queued for live reconnect.",
-                            path = modelOutput.source,
+                            path = AskResult.Path.QUEUED,
                             latencyMs = latency,
-                            queuedId = qId
+                            queuedId = qId,
+                            modelName = "Offline Reconnect Queue",
+                            guardPassed = false
                         )
                     }
 
@@ -200,7 +227,9 @@ class DeadZoneCore(
                         return@withContext AskResult(
                             status = AskResult.Status.NOT_IN_DOCS,
                             path = modelOutput.source,
-                            latencyMs = latency
+                            latencyMs = latency,
+                            modelName = modelOutput.modelName,
+                            guardPassed = false
                         )
                     }
 
@@ -249,7 +278,9 @@ class DeadZoneCore(
                         return@withContext AskResult(
                             status = AskResult.Status.NOT_IN_DOCS,
                             path = modelOutput.source,
-                            latencyMs = latency
+                            latencyMs = latency,
+                            modelName = modelOutput.modelName,
+                            guardPassed = false
                         )
                     }
 
@@ -276,7 +307,9 @@ class DeadZoneCore(
                             quote = guard.normalizedQuote ?: parsed.quote!!
                         ),
                         path = modelOutput.source,
-                        latencyMs = latency
+                        latencyMs = latency,
+                        modelName = modelOutput.modelName,
+                        guardPassed = true
                     )
                 } catch (e: Exception) {
                     val latency = System.currentTimeMillis() - start
@@ -298,7 +331,9 @@ class DeadZoneCore(
                         status = AskResult.Status.ERROR,
                         answer = "Error during inference: ${e.message}",
                         path = AskResult.Path.RETRIEVAL_ONLY,
-                        latencyMs = latency
+                        latencyMs = latency,
+                        modelName = "Error Handler",
+                        guardPassed = false
                     )
                 }
             }
@@ -312,6 +347,30 @@ class DeadZoneCore(
         val facts = FactBuilder.buildFactsFromTrip(trip)
         database.factDao().insertFacts(facts.map { FactEntity.fromDomain(it) })
         facts
+    }
+
+    /**
+     * Adds a custom trip fact or pre-flight note directly into Room database
+     */
+    suspend fun addFact(
+        tripId: String,
+        title: String,
+        kind: Fact.Kind,
+        text: String,
+        source: Fact.Source = Fact.Source.USER
+    ): Fact = withContext(Dispatchers.IO) {
+        val fact = Fact(
+            id = "$tripId-custom-${UUID.randomUUID().toString().take(6)}",
+            tripId = tripId,
+            kind = kind,
+            title = title.trim(),
+            text = text.trim(),
+            source = source,
+            retrievedAt = System.currentTimeMillis(),
+            updatedAt = System.currentTimeMillis()
+        )
+        database.factDao().insertFact(FactEntity.fromDomain(fact))
+        fact
     }
 
     /**
@@ -344,7 +403,7 @@ class DeadZoneCore(
     /**
      * Flushes queued questions in ONE batched cloud request
      */
-    suspend fun flushQueue(tripId: String): SyncResult {
+    suspend fun flushQueue(tripId: String = "manali-leh-2026"): SyncResult {
         return syncManager.flushQueue(tripId)
     }
 

@@ -9,7 +9,9 @@ data class AskResult(
     val citation: Citation? = null,
     val path: Path,
     val latencyMs: Long,
-    val queuedId: String? = null
+    val queuedId: String? = null,
+    val modelName: String? = null,
+    val guardPassed: Boolean? = null
 ) {
     @Serializable
     enum class Status {
@@ -24,7 +26,8 @@ data class AskResult(
         ON_DEVICE,
         CLOUD,
         RETRIEVAL_ONLY,
-        STATIC
+        STATIC,
+        QUEUED
     }
 
     @Serializable

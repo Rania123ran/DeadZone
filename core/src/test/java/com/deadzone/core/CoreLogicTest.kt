@@ -16,9 +16,9 @@ import org.junit.Test
 /**
  * Phase 1 Unit Tests verifying Core AI logic:
  * - Deterministic FactBuilder
- * - BM25 Retriever with Travel Synonyms
- * - Question Router (Emergency card, Reconnect Queue, Safe Not-In-Docs)
- * - Verbatim Quote Guard (Hallucination & Number/Time safety)
+ * - BM25 Retriever with Travel Synonyms & Custom Fact retrieval
+ * - Question Router (Emergency card with disclaimer, Reconnect Queue with QUEUED status, Safe Not-In-Docs)
+ * - Verbatim Quote Guard (Hallucination, Invented quote & Number/Time safety)
  * - FakeEngine execution
  */
 class CoreLogicTest {
@@ -120,6 +120,26 @@ class CoreLogicTest {
     }
 
     @Test
+    fun bm25Retriever_retrievesCustomFact() {
+        val customFact = Fact(
+            id = "custom-oxygen-01",
+            tripId = tripId,
+            kind = Fact.Kind.HOTEL,
+            title = "Keylong Hotel Oxygen Cylinder Availability",
+            text = "Hotel Dekyid keeps two portable medical oxygen cylinders at the front desk for high altitude emergencies.",
+            source = Fact.Source.USER,
+            updatedAt = System.currentTimeMillis()
+        )
+
+        val updatedFacts = sampleFacts + customFact
+        val results = BM25Retriever.retrieve(updatedFacts, "Does the hotel have oxygen cylinders?")
+
+        assertFalse("Expected retrieved custom fact for oxygen query", results.isEmpty())
+        assertEquals("custom-oxygen-01", results[0].fact.id)
+        assertTrue(results[0].fact.text.contains("portable medical oxygen cylinders"))
+    }
+
+    @Test
     fun questionRouter_routesEmergencyKeywordsToStaticCard() {
         val decision = QuestionRouter.route("What is the emergency helpline number?", tripId, sampleFacts, 0L)
 
@@ -128,6 +148,10 @@ class CoreLogicTest {
         assertEquals(AskResult.Status.ANSWERED, result.status)
         assertEquals(AskResult.Path.STATIC, result.path)
         assertTrue(result.answer?.contains("112") == true || result.answer?.contains("1077") == true)
+        assertTrue(
+            "Emergency response must contain regional disclaimer",
+            result.answer?.contains("Regional control-room numbers vary by district — verify locally. Last verified: Nov 2026") == true
+        )
     }
 
     @Test
@@ -136,8 +160,11 @@ class CoreLogicTest {
 
         assertTrue(decision is RouterDecision.QueueLiveInfo)
         val result = (decision as RouterDecision.QueueLiveInfo).result
+        // Verify queued item reports QUEUED status, not RETRIEVAL_ONLY
         assertEquals(AskResult.Status.QUEUED, result.status)
-        assertEquals(AskResult.Path.RETRIEVAL_ONLY, result.path)
+        assertNotEquals(AskResult.Path.RETRIEVAL_ONLY, result.path)
+        assertEquals(AskResult.Path.QUEUED, result.path)
+        assertNotNull(result.queuedId)
     }
 
     @Test
@@ -194,4 +221,5 @@ class CoreLogicTest {
         assertEquals(AskResult.Path.ON_DEVICE, output.source)
         assertTrue(output.rawText.contains("Tandi"))
     }
+
 }

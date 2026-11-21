@@ -1,5 +1,6 @@
 package com.deadzone.core.data.db
 
+import android.content.Context
 import androidx.room.*
 import kotlinx.coroutines.flow.Flow
 
@@ -38,10 +39,13 @@ interface QueueDao {
     @Query("SELECT * FROM queue ORDER BY createdAt ASC")
     fun observeAllQueue(): Flow<List<QueuedQuestionEntity>>
 
+    @Query("SELECT * FROM queue WHERE status = 'QUEUED' OR status = 'PENDING' ORDER BY createdAt ASC")
+    suspend fun getPendingQueue(): List<QueuedQuestionEntity>
+
     @Update
     suspend fun updateQueueItem(item: QueuedQuestionEntity)
 
-    @Query("DELETE FROM queue WHERE status = 'RESOLVED'")
+    @Query("DELETE FROM queue WHERE status = 'RESOLVED' OR status = 'ANSWERED'")
     suspend fun clearResolved()
 }
 
@@ -59,11 +63,26 @@ interface LogDao {
 
 @Database(
     entities = [FactEntity::class, QueuedQuestionEntity::class, RunLogEntity::class],
-    version = 1,
+    version = 2,
     exportSchema = false
 )
 abstract class AppDatabase : RoomDatabase() {
     abstract fun factDao(): FactDao
     abstract fun queueDao(): QueueDao
     abstract fun logDao(): LogDao
+
+    companion object {
+        @Volatile
+        private var INSTANCE: AppDatabase? = null
+
+        fun getInstance(context: Context): AppDatabase {
+            return INSTANCE ?: synchronized(this) {
+                INSTANCE ?: Room.databaseBuilder(
+                    context.applicationContext,
+                    AppDatabase::class.java,
+                    "deadzone_copilot.db"
+                ).fallbackToDestructiveMigration().build().also { INSTANCE = it }
+            }
+        }
+    }
 }

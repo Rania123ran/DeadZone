@@ -1,7 +1,6 @@
 package com.deadzone.core.sync
 
 import android.content.Context
-import androidx.room.Room
 import androidx.work.CoroutineWorker
 import androidx.work.WorkerParameters
 import com.deadzone.core.ai.FirebaseAIManager
@@ -15,12 +14,7 @@ class BatchFlushWorker(
     override suspend fun doWork(): Result {
         val tripId = inputData.getString("TRIP_ID") ?: return Result.failure()
 
-        val db = Room.databaseBuilder(
-            applicationContext,
-            AppDatabase::class.java,
-            "deadzone_copilot.db"
-        ).build()
-
+        val db = AppDatabase.getInstance(applicationContext)
         val aiManager = FirebaseAIManager(applicationContext)
         val syncManager = SyncManager(applicationContext, db, aiManager)
 
@@ -33,8 +27,6 @@ class BatchFlushWorker(
             } else {
                 Result.failure()
             }
-        } finally {
-            db.close()
         }
     }
 }

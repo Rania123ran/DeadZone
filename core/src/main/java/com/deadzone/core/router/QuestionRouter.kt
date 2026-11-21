@@ -39,8 +39,9 @@ object QuestionRouter {
                 ?: allFacts.find { it.title.contains("Emergency", ignoreCase = true) || it.text.contains("112", ignoreCase = true) }
 
             val latency = System.currentTimeMillis() - startTimeMs
-            val answerText = emergencyFact?.text
-                ?: "Official National Emergency Helpline: 112. Himachal Disaster Management Authority: 1077."
+            val answerText = (emergencyFact?.text
+                ?: "Official National Emergency Helpline: 112. Himachal Disaster Management Authority: 1077.") +
+                "\n\nRegional control-room numbers vary by district — verify locally. Last verified: Nov 2026"
 
             return RouterDecision.StaticEmergency(
                 AskResult(
@@ -50,7 +51,9 @@ object QuestionRouter {
                         AskResult.Citation(it.id, it.text.take(150))
                     },
                     path = AskResult.Path.STATIC,
-                    latencyMs = latency
+                    latencyMs = latency,
+                    modelName = "Static Emergency Protocol",
+                    guardPassed = true
                 )
             )
         }
@@ -64,9 +67,11 @@ object QuestionRouter {
                 result = AskResult(
                     status = AskResult.Status.QUEUED,
                     answer = "This question requires live road or weather telemetries. Queued for batched cloud sync upon reconnect.",
-                    path = AskResult.Path.RETRIEVAL_ONLY,
+                    path = AskResult.Path.QUEUED,
                     latencyMs = latency,
-                    queuedId = queuedId
+                    queuedId = queuedId,
+                    modelName = "Offline Reconnect Queue",
+                    guardPassed = false
                 ),
                 queuedId = queuedId
             )
@@ -80,7 +85,9 @@ object QuestionRouter {
                 AskResult(
                     status = AskResult.Status.NOT_IN_DOCS,
                     path = AskResult.Path.RETRIEVAL_ONLY,
-                    latencyMs = latency
+                    latencyMs = latency,
+                    modelName = "Deterministic Router / BM25",
+                    guardPassed = false
                 )
             )
         }

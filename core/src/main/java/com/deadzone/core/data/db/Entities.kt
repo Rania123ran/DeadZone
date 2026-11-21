@@ -50,16 +50,22 @@ data class QueuedQuestionEntity(
     val createdAt: Long,
     val status: String,
     val attempts: Int,
-    val answer: String?
+    val answer: String?,
+    val citationQuote: String? = null
 ) {
     fun toDomain(): QueuedQuestion = QueuedQuestion(
         id = id,
         tripId = tripId,
         question = question,
         createdAt = createdAt,
-        status = QueuedQuestion.QueueStatus.valueOf(status),
+        status = try {
+            QueuedQuestion.QueueStatus.valueOf(status)
+        } catch (_: Exception) {
+            QueuedQuestion.QueueStatus.QUEUED
+        },
         attempts = attempts,
-        answer = answer
+        answer = answer,
+        citationQuote = citationQuote
     )
 
     companion object {
@@ -70,7 +76,8 @@ data class QueuedQuestionEntity(
             createdAt = q.createdAt,
             status = q.status.name,
             attempts = q.attempts,
-            answer = q.answer
+            answer = q.answer,
+            citationQuote = q.citationQuote
         )
     }
 }
@@ -94,8 +101,8 @@ data class RunLogEntity(
         timestamp = timestamp,
         question = question,
         tripId = tripId,
-        path = AskResult.Path.valueOf(path),
-        status = AskResult.Status.valueOf(status),
+        path = try { AskResult.Path.valueOf(path) } catch (_: Exception) { AskResult.Path.RETRIEVAL_ONLY },
+        status = try { AskResult.Status.valueOf(status) } catch (_: Exception) { AskResult.Status.ERROR },
         latencyMs = latencyMs,
         retrievedFactIds = if (retrievedFactIdsJson.isBlank()) emptyList() else retrievedFactIdsJson.split(","),
         verdict = verdict,

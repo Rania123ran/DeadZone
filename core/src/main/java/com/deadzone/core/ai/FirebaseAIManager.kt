@@ -181,7 +181,12 @@ class FirebaseAIManager(
                 }
 
                 Log.i(TAG, "Inference completed. Source: ${response.inferenceSource} (mapped to $source)")
-                return ModelOutput(rawText = rawText, source = source)
+                val modelName = when (source) {
+                    AskResult.Path.ON_DEVICE -> "On-Device: Gemini Nano (PREVIEW_FAST)"
+                    AskResult.Path.CLOUD -> "Cloud: ${config.cloudModelName}"
+                    else -> "Cloud: ${config.cloudModelName}"
+                }
+                return ModelOutput(rawText = rawText, source = source, modelName = modelName)
             } catch (e: Exception) {
                 lastException = e
                 val errorMsg = e.message.orEmpty()

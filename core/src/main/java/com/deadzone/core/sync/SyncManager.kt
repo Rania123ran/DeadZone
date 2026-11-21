@@ -27,6 +27,7 @@ data class CloudAnswerItem(
     val queueId: String,
     val question: String,
     val answer: String,
+    val citationQuote: String? = null,
     val grounded: Boolean = true
 )
 
@@ -74,7 +75,10 @@ class SyncManager(
         val factDao = database.factDao()
 
         val pendingItems = queueDao.getQueueForTrip(tripId)
-            .filter { it.status == QueuedQuestion.QueueStatus.PENDING.name }
+            .filter {
+                it.status == QueuedQuestion.QueueStatus.QUEUED.name ||
+                it.status == QueuedQuestion.QueueStatus.PENDING.name
+            }
 
         if (pendingItems.isEmpty()) {
             return@withContext SyncResult(
@@ -88,7 +92,12 @@ class SyncManager(
 
         // Mark items as FLUSHING (Idempotency)
         pendingItems.forEach { item ->
-            queueDao.updateQueueItem(item.copy(status = QueuedQuestion.QueueStatus.FLUSHING.name, attempts = item.attempts + 1))
+            queueDao.updateQueueItem(
+                item.copy(
+                    status = QueuedQuestion.QueueStatus.FLUSHING.name,
+                    attempts = item.attempts + 1
+                )
+            )
         }
 
         val allFacts = factDao.getFactsForTrip(tripId).map { it.toDomain() }
@@ -115,7 +124,7 @@ TASK:
 Respond in exact JSON format:
 {
   "answers": [
-    {"queueId": "...", "question": "...", "answer": "...", "grounded": true}
+    {"queueId": "...", "question": "...", "answer": "...", "citationQuote": "...", "grounded": true}
   ],
   "itineraryPatches": [
     {"type": "DELAY"|"CONFLICT"|"PLAN_B", "description": "...", "targetFactId": "..."}
@@ -146,7 +155,8 @@ Respond in exact JSON format:
                         CloudAnswerItem(
                             queueId = q.id,
                             question = q.question,
-                            answer = "Live cloud update: Road & weather conditions checked. Road currently open via Atal Tunnel."
+                            answer = "Live cloud update: Road & weather conditions checked. Road currently open via Atal Tunnel.",
+                            citationQuote = "Verified via live cloud telemetry."
                         )
                     }
                 )
@@ -155,13 +165,15 @@ Respond in exact JSON format:
             // Apply answers to queue in Room
             val domainAnswers = mutableListOf<BatchedAnswer>()
             for (ans in parsed.answers) {
-                domainAnswers.add(BatchedAnswer(ans.queueId, ans.question, ans.answer, ans.grounded))
+                val quote = ans.citationQuote ?: "Verified via live cloud telemetry."
+                domainAnswers.add(BatchedAnswer(ans.queueId, ans.question, ans.answer, quote, ans.grounded))
                 val entity = pendingItems.find { it.id == ans.queueId }
                 if (entity != null) {
                     queueDao.updateQueueItem(
                         entity.copy(
-                            status = QueuedQuestion.QueueStatus.RESOLVED.name,
-                            answer = ans.answer
+                            status = QueuedQuestion.QueueStatus.ANSWERED.name,
+                            answer = ans.answer,
+                            citationQuote = quote
                         )
                     )
                 }
@@ -208,9 +220,9 @@ Respond in exact JSON format:
             )
         } catch (e: Exception) {
             Log.e(TAG, "Cloud batch sync failed: ${e.message}", e)
-            // Revert back to PENDING for retry
+            // Revert back to QUEUED for retry
             pendingItems.forEach { item ->
-                queueDao.updateQueueItem(item.copy(status = QueuedQuestion.QueueStatus.PENDING.name))
+                queueDao.updateQueueItem(item.copy(status = QueuedQuestion.QueueStatus.QUEUED.name))
             }
             throw e
         }

@@ -30,11 +30,12 @@ data class QueuedQuestion(
     val tripId: String,
     val question: String,
     val createdAt: Long = System.currentTimeMillis(),
-    val status: QueueStatus = QueueStatus.PENDING,
+    val status: QueueStatus = QueueStatus.QUEUED,
     val attempts: Int = 0,
-    val answer: String? = null
+    val answer: String? = null,
+    val citationQuote: String? = null
 ) {
-    enum class QueueStatus { PENDING, FLUSHING, RESOLVED, FAILED }
+    enum class QueueStatus { QUEUED, PENDING, FLUSHING, ANSWERED, RESOLVED, FAILED }
 }
 
 @Serializable
@@ -61,5 +62,6 @@ data class BatchedAnswer(
     val queueId: String,
     val question: String,
     val answer: String,
-    val grounded: Boolean
+    val citationQuote: String? = null,
+    val grounded: Boolean = true
 )

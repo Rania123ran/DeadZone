@@ -8,7 +8,7 @@
         android:name=".DeadZoneApp"
         android:allowBackup="true"
         android:icon="@android:drawable/sym_def_app_icon"
-        android:label="DeadZone Harness"
+        android:label="DeadZone Co-Pilot"
         android:roundIcon="@android:drawable/sym_def_app_icon"
         android:supportsRtl="true"
         android:theme="@style/Theme.AppCompat.DayNight.DarkActionBar">
@@ -17,14 +17,20 @@
             android:name="com.google.firebase.appcheck.debug.token"
             android:value="${firebaseAppCheckDebugSecret}" />
 
+        <!-- Main Jetpack Compose Activity (Default Launcher) -->
         <activity
-            android:name=".DebugActivity"
+            android:name=".MainActivity"
             android:exported="true">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
+
+        <!-- Hardware Test Harness (Accessible via Settings / Diagnostics) -->
+        <activity
+            android:name=".DebugActivity"
+            android:exported="false" />
     </application>
 
 </manifest>
