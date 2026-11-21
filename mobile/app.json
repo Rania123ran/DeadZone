@@ -1,0 +1,17 @@
+{
+  "expo": {
+    "name": "DeadZone Co-Pilot",
+    "slug": "deadzone-copilot",
+    "version": "1.0.0",
+    "platforms": ["android"],
+    "scheme": "deadzone-copilot",
+    "userInterfaceStyle": "automatic",
+    "android": {
+      "package": "com.deadzone.copilot"
+    },
+    "plugins": ["expo-router"],
+    "experiments": {
+      "typedRoutes": true
+    }
+  }
+}
