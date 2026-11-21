@@ -1,0 +1,10 @@
+[
+    {
+        "merged": "com.deadzone.app-debug-57:/layout_activity_debug.xml.flat",
+        "source": "com.deadzone.app-main-59:/layout/activity_debug.xml"
+    },
+    {
+        "merged": "/Users/balajimali/.gradle/daemon/9.6.0/com.deadzone.app-debug-57:/layout_activity_debug.xml.flat",
+        "source": "/Users/balajimali/.gradle/daemon/9.6.0/com.deadzone.app-main-59:/layout/activity_debug.xml"
+    }
+]

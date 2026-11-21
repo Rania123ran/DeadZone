@@ -1,6 +1,21 @@
+*.iml
+.gradle
+/local.properties
+/.idea/
+.DS_Store
+/build
+/captures
+.externalNativeBuild
+.cxx
+*.apk
+*.aab
+
+# App Check & Firebase Secrets
+app/google-services.json
+core/google-services.json
+
+# Node / JS artifacts from earlier exploration
 node_modules/
 dist/
 .env
 .env.local
-.DS_Store
-*.log

@@ -1,0 +1,6 @@
+## Location of the Android SDK
+sdk.dir=/Users/YOUR_USER/Library/Android/sdk
+
+## App Check Debug Token for local device testing / judging
+## Copy this file to local.properties and set your debug token UUID here:
+APP_CHECK_DEBUG_TOKEN=00000000-0000-0000-0000-000000000000

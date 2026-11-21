@@ -7,7 +7,7 @@ export class InMemoryRepository implements Repository {
   private runLogs: RunLog[] = [];
 
   async saveFact(fact: Fact): Promise<void> {
-    this.facts.set(fact.id, { ...fact, updatedAt: Date.now() });
+    this.facts.set(fact.id, { ...fact, updatedAt: fact.updatedAt || Date.now() });
   }
 
   async saveFacts(facts: Fact[]): Promise<void> {
@@ -123,7 +123,7 @@ export class IndexedDBRepository implements Repository {
 
   async saveFact(fact: Fact): Promise<void> {
     const db = await this.getDB();
-    await db.put('facts', { ...fact, updatedAt: Date.now() });
+    await db.put('facts', { ...fact, updatedAt: fact.updatedAt || Date.now() });
   }
 
   async saveFacts(facts: Fact[]): Promise<void> {
