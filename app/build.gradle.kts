@@ -95,4 +95,7 @@ dependencies {
     implementation(libs.firebase.ai.ondevice)
     implementation(libs.firebase.appcheck.debug)
     implementation(libs.firebase.appcheck.playintegrity)
+
+    // OpenStreetMap osmdroid
+    implementation("org.osmdroid:osmdroid-android:6.1.20")
 }
