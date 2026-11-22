@@ -7,6 +7,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -28,8 +29,13 @@ import kotlinx.coroutines.launch
 @Composable
 fun OfflineScreen(
     core: DeadZoneCore,
-    tripId: String = "manali-leh-2026"
+    tripId: String = "manali-leh-2026",
+    onNavigateBack: (() -> Unit)? = null
 ) {
+    if (onNavigateBack != null) {
+        androidx.activity.compose.BackHandler(onBack = onNavigateBack)
+    }
+
     val coroutineScope = rememberCoroutineScope()
     val connectivity by core.connectivity.collectAsState(initial = ConnectivityState.OFFLINE)
     val queuedItems by core.observeQueue(tripId).collectAsState(initial = emptyList())
@@ -50,18 +56,26 @@ fun OfflineScreen(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Column {
-                    Text(
-                        text = "Offline Center",
-                        style = MaterialTheme.typography.headlineSmall,
-                        fontWeight = FontWeight.Bold,
-                        color = LightText
-                    )
-                    Text(
-                        text = "Real-time Room queue & signal probe",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = SlateText
-                    )
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    if (onNavigateBack != null) {
+                        IconButton(onClick = onNavigateBack) {
+                            Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back", tint = LightText)
+                        }
+                        Spacer(modifier = Modifier.width(4.dp))
+                    }
+                    Column {
+                        Text(
+                            text = "Offline Center",
+                            style = MaterialTheme.typography.headlineSmall,
+                            fontWeight = FontWeight.Bold,
+                            color = LightText
+                        )
+                        Text(
+                            text = "Real-time Room queue & signal probe",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = SlateText
+                        )
+                    }
                 }
 
                 StatusBadge(
@@ -130,7 +144,19 @@ fun OfflineScreen(
                                 val result = core.flushQueue(tripId)
                                 flushFeedback = "✅ Flushed ${result.answers.size} answers & ${result.patches.size} patches (${result.bytesReceived} bytes received)."
                             } catch (t: Throwable) {
-                                flushFeedback = "Sync notice: ${t.message}"
+                                val msg = t.message.orEmpty()
+                                flushFeedback = if (msg.contains("quota", ignoreCase = true) ||
+                                    msg.contains("RESOURCE_EXHAUSTED", ignoreCase = true) ||
+                                    msg.contains("429") ||
+                                    msg.contains("rate", ignoreCase = true)) {
+                                    "⚠️ Cloud sync temporarily rate-limited — your questions remain safely queued offline."
+                                } else if (msg.contains("offline", ignoreCase = true) ||
+                                    msg.contains("network", ignoreCase = true) ||
+                                    msg.contains("Unable to resolve host", ignoreCase = true)) {
+                                    "📡 Still in dead zone — questions preserved in Room DB until connection restored."
+                                } else {
+                                    "Cloud sync temporarily unavailable — your questions remain safely queued offline."
+                                }
                             } finally {
                                 isFlushing = false
                             }
@@ -153,7 +179,12 @@ fun OfflineScreen(
 
                 flushFeedback?.let {
                     Spacer(modifier = Modifier.height(8.dp))
-                    Text(it, color = EmeraldGreen, fontSize = 12.sp)
+                    val isSuccess = it.startsWith("✅")
+                    Text(
+                        text = it,
+                        color = if (isSuccess) EmeraldGreen else AmberWarning,
+                        fontSize = 12.sp
+                    )
                 }
             }
         }
@@ -178,23 +209,17 @@ fun OfflineScreen(
                 Text(
                     text = "• National All-India Emergency: 112 (Police, Fire, Medical 24x7)\n" +
                            "• Himachal Disaster Helpline: 1077\n" +
-                           "• Army Transit Medical Camp: Sarchu (km 220)\n" +
-                           "• Keylong District Hospital: 01900-222255",
+                           "• Leh Ladakh Disaster Management: 01982-255530\n" +
+                           "• BRO Snow Clearance Project Himank: Channel Radio VHF\n" +
+                           "• Keylong District Hospital Emergency: 01900-222225",
                     color = LightText,
                     fontSize = 13.sp,
                     lineHeight = 20.sp
                 )
-                Spacer(modifier = Modifier.height(8.dp))
-                Text(
-                    text = "⚠️ Regional control-room numbers vary by district — verify locally. Last verified: Nov 2026. In extreme mountain dead zones without cellular coverage, dial satellite emergency posts or visit the nearest BRO/Army medical transit camp.",
-                    color = Color(0xFFFCA5A5),
-                    fontSize = 11.sp,
-                    lineHeight = 15.sp
-                )
             }
         }
 
-        // Real Room Queue Section
+        // Pending Room Queue Items
         item {
             SectionTitle(
                 title = "Offline Question Queue (${queuedItems.size})",

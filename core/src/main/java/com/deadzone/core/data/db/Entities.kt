@@ -1,29 +1,48 @@
 package com.deadzone.core.data.db
 
 import androidx.room.*
-import com.deadzone.core.domain.model.AskResult
-import com.deadzone.core.domain.model.Fact
-import com.deadzone.core.domain.model.QueuedQuestion
-import com.deadzone.core.domain.model.RunLog
+import com.deadzone.core.domain.model.*
 
 @Entity(tableName = "facts")
 data class FactEntity(
     @PrimaryKey val id: String,
     val tripId: String,
-    val kind: String,
+    val category: String = FactCategory.ROUTE_WAYPOINT.name,
     val title: String,
-    val text: String,
-    val source: String,
-    val retrievedAt: Long?,
-    val updatedAt: Long
+    val description: String = "",
+    val locationName: String? = null,
+    val latitude: Double? = null,
+    val longitude: Double? = null,
+    val distanceKm: Double? = null,
+    val connectivityZone: String = SignalClassification.UNKNOWN.name,
+    val sourceType: String = FactSourceType.OFFICIAL_STATIC.name,
+    val sourceLabel: String? = null,
+    val lastVerifiedAt: Long = System.currentTimeMillis(),
+    val isVerifiedBooking: Boolean = false,
+    val kind: String = Fact.Kind.PACK.name,
+    val text: String = description,
+    val source: String = Fact.Source.STATIC.name,
+    val retrievedAt: Long? = lastVerifiedAt,
+    val updatedAt: Long = lastVerifiedAt
 ) {
     fun toDomain(): Fact = Fact(
         id = id,
         tripId = tripId,
-        kind = Fact.Kind.valueOf(kind),
+        category = try { FactCategory.valueOf(category) } catch (_: Exception) { FactCategory.ROUTE_WAYPOINT },
         title = title,
-        text = text,
-        source = Fact.Source.valueOf(source),
+        description = if (description.isNotBlank()) description else text,
+        locationName = locationName,
+        latitude = latitude,
+        longitude = longitude,
+        distanceKm = distanceKm,
+        connectivityZone = try { SignalClassification.valueOf(connectivityZone) } catch (_: Exception) { SignalClassification.UNKNOWN },
+        sourceType = try { FactSourceType.valueOf(sourceType) } catch (_: Exception) { FactSourceType.OFFICIAL_STATIC },
+        sourceLabel = sourceLabel,
+        lastVerifiedAt = lastVerifiedAt,
+        isVerifiedBooking = isVerifiedBooking,
+        kind = try { Fact.Kind.valueOf(kind) } catch (_: Exception) { Fact.Kind.PACK },
+        text = if (text.isNotBlank()) text else description,
+        source = try { Fact.Source.valueOf(source) } catch (_: Exception) { Fact.Source.STATIC },
         retrievedAt = retrievedAt,
         updatedAt = updatedAt
     )
@@ -32,9 +51,20 @@ data class FactEntity(
         fun fromDomain(f: Fact): FactEntity = FactEntity(
             id = f.id,
             tripId = f.tripId,
-            kind = f.kind.name,
+            category = f.category.name,
             title = f.title,
-            text = f.text,
+            description = f.description.ifEmpty { f.text },
+            locationName = f.locationName,
+            latitude = f.latitude,
+            longitude = f.longitude,
+            distanceKm = f.distanceKm,
+            connectivityZone = f.connectivityZone.name,
+            sourceType = f.sourceType.name,
+            sourceLabel = f.sourceLabel,
+            lastVerifiedAt = f.lastVerifiedAt,
+            isVerifiedBooking = f.isVerifiedBooking,
+            kind = f.kind.name,
+            text = f.text.ifEmpty { f.description },
             source = f.source.name,
             retrievedAt = f.retrievedAt,
             updatedAt = f.updatedAt
@@ -126,3 +156,18 @@ data class RunLogEntity(
         )
     }
 }
+
+@Entity(tableName = "trips")
+data class TripEntity(
+    @PrimaryKey val id: String,
+    val title: String,
+    val origin: String,
+    val destination: String,
+    val travelDate: String,
+    val travelMode: String,
+    val preferences: String = "",
+    val description: String = "",
+    val isDemoTrip: Boolean = false,
+    val createdAt: Long = System.currentTimeMillis()
+)
+

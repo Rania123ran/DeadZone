@@ -7,6 +7,7 @@
     <application
         android:name=".DeadZoneApp"
         android:allowBackup="true"
+        android:enableOnBackInvokedCallback="true"
         android:icon="@android:drawable/sym_def_app_icon"
         android:label="DeadZone Co-Pilot"
         android:roundIcon="@android:drawable/sym_def_app_icon"

@@ -6,6 +6,7 @@ import com.deadzone.core.DeadZoneCore
 import com.google.firebase.Firebase
 import com.google.firebase.appcheck.appCheck
 import com.google.firebase.appcheck.debug.DebugAppCheckProviderFactory
+import java.io.File
 
 private const val TAG = "DeadZoneApp"
 
@@ -15,6 +16,17 @@ class DeadZoneApp : Application() {
 
     override fun onCreate() {
         super.onCreate()
+
+        // Configure osmdroid safe internal cache
+        try {
+            val osmConfig = org.osmdroid.config.Configuration.getInstance()
+            osmConfig.userAgentValue = packageName
+            osmConfig.osmdroidBasePath = File(filesDir, "osmdroid")
+            osmConfig.osmdroidTileCache = File(osmConfig.osmdroidBasePath, "tiles")
+            Log.i(TAG, "OpenStreetMap (osmdroid) safe cache initialized.")
+        } catch (e: Exception) {
+            Log.w(TAG, "osmdroid init notice: ${e.message}")
+        }
 
         // Eagerly instantiate core
         core

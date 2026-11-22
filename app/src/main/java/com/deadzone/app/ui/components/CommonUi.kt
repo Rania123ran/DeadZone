@@ -1,11 +1,11 @@
 package com.deadzone.app.ui.components
 
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.*
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -19,21 +19,18 @@ import com.deadzone.core.domain.model.AskResult
 @Composable
 fun AppCard(
     modifier: Modifier = Modifier,
-    backgroundColor: Color = MaterialTheme.colorScheme.surface,
-    borderColor: Color = MaterialTheme.colorScheme.outline,
+    backgroundColor: Color = Navy800,
+    borderColor: Color = NavyBorder,
     content: @Composable ColumnScope.() -> Unit
 ) {
-    Card(
-        modifier = modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(16.dp),
-        colors = CardDefaults.cardColors(containerColor = backgroundColor),
-        border = BorderStroke(1.dp, borderColor)
-    ) {
-        Column(
-            modifier = Modifier.padding(16.dp),
-            content = content
-        )
-    }
+    Column(
+        modifier = modifier
+            .fillMaxWidth()
+            .background(backgroundColor, RoundedCornerShape(14.dp))
+            .border(1.dp, borderColor, RoundedCornerShape(14.dp))
+            .padding(16.dp),
+        content = content
+    )
 }
 
 @Composable
@@ -45,15 +42,16 @@ fun StatusBadge(
 ) {
     Box(
         modifier = modifier
-            .background(containerColor, RoundedCornerShape(8.dp))
+            .background(containerColor, RoundedCornerShape(6.dp))
             .padding(horizontal = 8.dp, vertical = 4.dp),
         contentAlignment = Alignment.Center
     ) {
         Text(
             text = label,
             color = contentColor,
-            fontSize = 12.sp,
-            fontWeight = FontWeight.Bold
+            fontSize = 11.sp,
+            fontWeight = FontWeight.SemiBold,
+            maxLines = 1
         )
     }
 }
@@ -66,11 +64,11 @@ fun InferenceSourceChip(
     modifier: Modifier = Modifier
 ) {
     val label = when (path) {
-        AskResult.Path.ON_DEVICE -> "⚡ ${modelName ?: "On-Device: Gemini Nano (PREVIEW_FAST)"} (${latencyMs}ms)"
-        AskResult.Path.CLOUD -> "☁️ ${modelName ?: "Cloud: gemini-3.8-flash"} (${latencyMs}ms)"
-        AskResult.Path.STATIC -> "🛡️ ${modelName ?: "Static Emergency Protocol"} (${latencyMs}ms)"
-        AskResult.Path.QUEUED -> "⚡ ${modelName ?: "Offline Reconnect Queue"} (${latencyMs}ms)"
-        AskResult.Path.RETRIEVAL_ONLY -> "🔍 ${modelName ?: "Retrieval Only"} (${latencyMs}ms)"
+        AskResult.Path.ON_DEVICE -> "⚡ ${modelName ?: "Nano · On device"} (${latencyMs}ms)"
+        AskResult.Path.CLOUD -> "☁️ ${modelName ?: "Cloud · gemini-3.8-flash"} (${latencyMs}ms)"
+        AskResult.Path.STATIC -> "🛡️ ${modelName ?: "Static · Emergency protocol"} (${latencyMs}ms)"
+        AskResult.Path.QUEUED -> "⚡ ${modelName ?: "Queued · Offline reconnect"} (${latencyMs}ms)"
+        AskResult.Path.RETRIEVAL_ONLY -> "🔍 ${modelName ?: "Retrieval only · Local facts"} (${latencyMs}ms)"
     }
 
     val (containerColor, contentColor) = when (path) {
@@ -109,21 +107,22 @@ fun VerbatimCitationCard(
             Text(
                 text = "✓ VERBATIM SOURCE CITATION",
                 color = EmeraldGreen,
-                fontSize = 11.sp,
-                fontWeight = FontWeight.Bold
-            )
-            Text(
-                text = "Fact #${citation.factId}",
-                color = SlateText,
+                fontWeight = FontWeight.Bold,
                 fontSize = 11.sp
             )
+            Text(
+                text = "Fact ID: ${citation.factId}",
+                color = SlateText,
+                fontSize = 10.sp
+            )
         }
-        Spacer(modifier = Modifier.height(4.dp))
+        Spacer(modifier = Modifier.height(6.dp))
         Text(
             text = "\"${citation.quote}\"",
             color = Color(0xFFE2E8F0),
             fontSize = 13.sp,
-            fontStyle = androidx.compose.ui.text.font.FontStyle.Italic
+            fontStyle = androidx.compose.ui.text.font.FontStyle.Italic,
+            lineHeight = 18.sp
         )
     }
 }
@@ -131,19 +130,20 @@ fun VerbatimCitationCard(
 @Composable
 fun SectionTitle(
     title: String,
-    modifier: Modifier = Modifier,
-    subtitle: String? = null
+    subtitle: String? = null,
+    modifier: Modifier = Modifier
 ) {
-    Column(modifier = modifier.fillMaxWidth()) {
+    Column(modifier = modifier) {
         Text(
             text = title,
             style = MaterialTheme.typography.titleMedium,
             fontWeight = FontWeight.Bold,
-            color = MaterialTheme.colorScheme.onBackground
+            color = LightText
         )
-        subtitle?.let {
+        if (subtitle != null) {
+            Spacer(modifier = Modifier.height(2.dp))
             Text(
-                text = it,
+                text = subtitle,
                 style = MaterialTheme.typography.bodySmall,
                 color = SlateText
             )

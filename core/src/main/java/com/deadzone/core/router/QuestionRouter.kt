@@ -9,6 +9,7 @@ import java.util.UUID
 sealed interface RouterDecision {
     data class StaticEmergency(val result: AskResult) : RouterDecision
     data class QueueLiveInfo(val result: AskResult, val queuedId: String) : RouterDecision
+    data class RequiresLiveCheck(val result: AskResult) : RouterDecision
     data class NotInDocs(val result: AskResult) : RouterDecision
     data class ProceedToModel(val retrieved: List<ScoredFact>) : RouterDecision
 }
@@ -58,22 +59,19 @@ object QuestionRouter {
             )
         }
 
-        // 2. Clear live-info intent -> QUEUED
+        // 2. Clear live-info intent -> REQUIRES_LIVE_CHECK (Do NOT silently auto-queue)
         if (LIVE_INFO_REGEX.containsMatchIn(qTrim)) {
-            val queuedId = "q-${UUID.randomUUID()}"
             val latency = System.currentTimeMillis() - startTimeMs
 
-            return RouterDecision.QueueLiveInfo(
+            return RouterDecision.RequiresLiveCheck(
                 result = AskResult(
-                    status = AskResult.Status.QUEUED,
-                    answer = "This question requires live road or weather telemetries. Queued for batched cloud sync upon reconnect.",
-                    path = AskResult.Path.QUEUED,
+                    status = AskResult.Status.REQUIRES_LIVE_CHECK,
+                    answer = "I have saved route and checkpoint info, but I cannot verify live road/weather conditions without internet. Connect to a network to check the latest status.",
+                    path = AskResult.Path.RETRIEVAL_ONLY,
                     latencyMs = latency,
-                    queuedId = queuedId,
-                    modelName = "Offline Reconnect Queue",
+                    modelName = "Offline Route Rule",
                     guardPassed = false
-                ),
-                queuedId = queuedId
+                )
             )
         }
 

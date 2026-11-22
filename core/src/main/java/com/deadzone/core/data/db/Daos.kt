@@ -12,8 +12,17 @@ interface FactDao {
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertFacts(facts: List<FactEntity>)
 
+    @Update
+    suspend fun updateFact(fact: FactEntity)
+
     @Query("SELECT * FROM facts WHERE tripId = :tripId")
     suspend fun getFactsForTrip(tripId: String): List<FactEntity>
+
+    @Query("SELECT * FROM facts WHERE tripId = :tripId AND category = :category")
+    suspend fun getFactsByCategory(tripId: String, category: String): List<FactEntity>
+
+    @Query("SELECT * FROM facts WHERE tripId = :tripId AND distanceKm IS NOT NULL ORDER BY ABS(distanceKm - :stageKm) ASC")
+    suspend fun getFactsNearestToStage(tripId: String, stageKm: Double): List<FactEntity>
 
     @Query("SELECT * FROM facts WHERE tripId = :tripId")
     fun observeFactsForTrip(tripId: String): Flow<List<FactEntity>>
@@ -61,15 +70,37 @@ interface LogDao {
     suspend fun getRecentLogs(limit: Int = 100): List<RunLogEntity>
 }
 
+@Dao
+interface TripDao {
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertTrip(trip: TripEntity)
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertTrips(trips: List<TripEntity>)
+
+    @Query("SELECT * FROM trips ORDER BY createdAt ASC")
+    fun observeAllTrips(): Flow<List<TripEntity>>
+
+    @Query("SELECT * FROM trips ORDER BY createdAt ASC")
+    suspend fun getAllTrips(): List<TripEntity>
+
+    @Query("SELECT * FROM trips WHERE id = :id")
+    suspend fun getTripById(id: String): TripEntity?
+
+    @Query("DELETE FROM trips WHERE id = :id")
+    suspend fun deleteTrip(id: String)
+}
+
 @Database(
-    entities = [FactEntity::class, QueuedQuestionEntity::class, RunLogEntity::class],
-    version = 2,
+    entities = [FactEntity::class, QueuedQuestionEntity::class, RunLogEntity::class, TripEntity::class],
+    version = 4,
     exportSchema = false
 )
 abstract class AppDatabase : RoomDatabase() {
     abstract fun factDao(): FactDao
     abstract fun queueDao(): QueueDao
     abstract fun logDao(): LogDao
+    abstract fun tripDao(): TripDao
 
     companion object {
         @Volatile
@@ -86,3 +117,4 @@ abstract class AppDatabase : RoomDatabase() {
         }
     }
 }
+

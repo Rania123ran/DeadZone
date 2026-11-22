@@ -24,13 +24,14 @@ object BM25Retriever {
     )
 
     private val SYNONYM_GROUPS = listOf(
-        listOf("fuel", "petrol", "diesel", "pump", "gas", "refuel", "gasoline", "oil", "tank"),
-        listOf("hotel", "stay", "checkin", "check-in", "checkout", "check-out", "room", "booking", "reservation", "lodge", "camp", "homestay"),
-        listOf("atm", "cash", "money", "currency", "bank", "withdraw", "rupees"),
-        listOf("bus", "transit", "transport", "ticket", "departure", "depart", "arrival", "arrive", "seat", "timing", "schedule", "hrtc"),
-        listOf("bike", "motorcycle", "rental", "rent", "deposit", "himalayan", "enfield", "scooter"),
-        listOf("permit", "pass", "ilp", "innerline", "inner-line", "checkpoint", "rohtang", "sarchu", "koksar", "barrier"),
-        listOf("medical", "doctor", "altitude", "ams", "hospital", "oxygen", "clinic", "emergency", "chamber", "medic", "sick", "health")
+        listOf("fuel", "petrol", "diesel", "pump", "gas", "refuel", "gasoline", "oil", "tank", "station", "stop"),
+        listOf("hotel", "stay", "checkin", "check-in", "checkout", "check-out", "room", "booking", "reservation", "lodge", "camp", "homestay", "destination"),
+        listOf("atm", "cash", "money", "currency", "bank", "withdraw", "rupees", "services"),
+        listOf("bus", "transit", "transport", "ticket", "departure", "depart", "arrival", "arrive", "seat", "timing", "schedule", "hrtc", "express"),
+        listOf("bike", "motorcycle", "rental", "rent", "deposit", "himalayan", "enfield", "scooter", "vehicle", "car"),
+        listOf("permit", "pass", "ilp", "innerline", "inner-line", "checkpoint", "rohtang", "sarchu", "koksar", "barrier", "darcha", "upshi", "checkpost", "need"),
+        listOf("medical", "doctor", "altitude", "ams", "hospital", "oxygen", "clinic", "emergency", "chamber", "medic", "sick", "health", "facility"),
+        listOf("stage", "waypoint", "milestone", "route", "next", "traverse", "itinerary", "distance", "elevation")
     )
 
     private val SYNONYM_LOOKUP: Map<String, List<String>> = buildMap {
@@ -86,7 +87,19 @@ object BM25Retriever {
         if (queryTokens.isEmpty() || facts.isEmpty()) return emptyList()
 
         val docTokens = facts.map {
-            tokenize(it.text) to tokenize(it.title)
+            val categoryKeywords = when (it.category) {
+                com.deadzone.core.domain.model.FactCategory.FUEL -> "fuel petrol diesel pump gas refill oil station"
+                com.deadzone.core.domain.model.FactCategory.MEDICAL -> "medical hospital doctor clinic oxygen ams health first aid"
+                com.deadzone.core.domain.model.FactCategory.ACCOMMODATION -> "hotel stay room booking lodge camp transit camp"
+                com.deadzone.core.domain.model.FactCategory.TRANSPORT -> "transport bus bike vehicle rental car flight schedule departure timing ticket"
+                com.deadzone.core.domain.model.FactCategory.PERMITS -> "permit pass checkpoint checkpost ilp border police"
+                com.deadzone.core.domain.model.FactCategory.EMERGENCY -> "emergency helpline police ambulance 112 1077 rescue sos"
+                com.deadzone.core.domain.model.FactCategory.ATM_SERVICES -> "atm cash money currency bank withdraw"
+                com.deadzone.core.domain.model.FactCategory.ROUTE_WAYPOINT -> "route waypoint pass summit mountain road milestone stage"
+                else -> ""
+            }
+            val contentText = "${it.title} ${it.description} ${it.text} ${it.locationName.orEmpty()} ${it.category.name} ${it.kind.name} $categoryKeywords"
+            tokenize(contentText) to tokenize(it.title)
         }
         val totalDocs = facts.size
         val avgDocLen = docTokens.sumOf { it.first.size + it.second.size }.toDouble() / totalDocs
@@ -99,48 +112,53 @@ object BM25Retriever {
         val b = 0.75
         val scoredList = mutableListOf<ScoredFact>()
 
-        facts.forEachIndexed { i, fact ->
+        for (i in facts.indices) {
+            val fact = facts[i]
             val (bodyToks, titleToks) = docTokens[i]
             val docLen = bodyToks.size + titleToks.size
+            if (docLen == 0) continue
+
             var score = 0.0
             val matched = mutableListOf<String>()
 
-            for (qTerm in queryTokens) {
-                val df = dfMap[qTerm] ?: 0
-                if (df == 0) continue
+            for (term in queryTokens) {
+                val tfBody = bodyToks.count { it == term }
+                val tfTitle = titleToks.count { it == term }
+                val weightedTf = tfBody + (tfTitle * titleBoost)
 
-                val idf = ln(1.0 + (totalDocs - df + 0.5) / (df + 0.5))
-                val bodyTf = bodyToks.count { it == qTerm }
-                val titleTf = titleToks.count { it == qTerm }
-                val effectiveTf = bodyTf + titleTf * titleBoost
-
-                if (effectiveTf > 0) {
-                    matched.add(qTerm)
-                    val tfPart = (effectiveTf * (k1 + 1.0)) / (effectiveTf + k1 * (1.0 - b + b * (docLen / (if (avgDocLen > 0) avgDocLen else 1.0))))
-                    score += idf * tfPart
+                if (weightedTf > 0) {
+                    matched.add(term)
+                    val df = dfMap[term] ?: 0
+                    val idf = ln((totalDocs - df + 0.5) / (df + 0.5) + 1.0)
+                    val termWeight = if (term in rawTokens) 1.0 else 0.6
+                    val tfComponent = (weightedTf * (k1 + 1.0)) / (weightedTf + k1 * (1.0 - b + b * (docLen / avgDocLen)))
+                    score += idf * tfComponent * termWeight
                 }
             }
 
             if (score >= minScoreThreshold) {
-                scoredList.add(ScoredFact(fact, score, matched))
+                scoredList.add(ScoredFact(fact = fact, score = score, matchedTerms = matched))
             }
         }
 
-        scoredList.sortByDescending { it.score }
+        // Rank by score descending
+        val sorted = scoredList.sortedByDescending { it.score }
 
-        // Apply strict ~1200-token budget (~4 chars per token)
-        val selected = mutableListOf<ScoredFact>()
-        var tokenCount = 0
+        // Token budget truncation (~4 chars per token)
+        val maxChars = tokenBudget * 4
+        var accumulatedChars = 0
+        val budgeted = mutableListOf<ScoredFact>()
 
-        for (item in scoredList) {
-            val factTokens = (item.fact.title.length + item.fact.text.length) / 4
-            if (tokenCount + factTokens > tokenBudget && selected.isNotEmpty()) {
+        for (sf in sorted) {
+            val factChars = sf.fact.text.length + sf.fact.title.length
+            if (accumulatedChars + factChars <= maxChars || budgeted.isEmpty()) {
+                budgeted.add(sf)
+                accumulatedChars += factChars
+            } else {
                 break
             }
-            selected.add(item)
-            tokenCount += factTokens
         }
 
-        return selected
+        return budgeted
     }
 }

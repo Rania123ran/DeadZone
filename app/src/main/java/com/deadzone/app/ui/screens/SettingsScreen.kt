@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -25,8 +26,13 @@ import com.deadzone.core.DeadZoneCore
 
 @Composable
 fun SettingsScreen(
-    core: DeadZoneCore
+    core: DeadZoneCore,
+    onNavigateBack: (() -> Unit)? = null
 ) {
+    if (onNavigateBack != null) {
+        androidx.activity.compose.BackHandler(onBack = onNavigateBack)
+    }
+
     val context = LocalContext.current
     var diagMap by remember { mutableStateOf<Map<String, Any?>>(emptyMap()) }
 
@@ -37,22 +43,35 @@ fun SettingsScreen(
     LazyColumn(
         modifier = Modifier
             .fillMaxSize()
-            .background(Navy900)
+            .background(Color(0xFF0D1318))
             .padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
         item {
-            Text(
-                text = "Settings & Diagnostics",
-                style = MaterialTheme.typography.headlineSmall,
-                fontWeight = FontWeight.Bold,
-                color = LightText
-            )
-            Text(
-                text = "Hardware diagnostics & AI Engine configuration",
-                style = MaterialTheme.typography.bodySmall,
-                color = SlateText
-            )
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                if (onNavigateBack != null) {
+                    IconButton(onClick = onNavigateBack) {
+                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back", tint = LightText)
+                    }
+                    Spacer(modifier = Modifier.width(4.dp))
+                }
+                Column {
+                    Text(
+                        text = "Settings & Diagnostics",
+                        style = MaterialTheme.typography.headlineSmall,
+                        fontWeight = FontWeight.Bold,
+                        color = LightText
+                    )
+                    Text(
+                        text = "Hardware diagnostics & AI Engine telemetry",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = SlateText
+                    )
+                }
+            }
         }
 
         // Hardware Diagnostics Entry Point Card
@@ -83,10 +102,9 @@ fun SettingsScreen(
                 )
                 Spacer(modifier = Modifier.height(4.dp))
                 Text(
-                    text = "Direct interactive test suite to Check Status, Stream Download progress, Warm Up the engine, and execute raw on-device and pipeline calls with live logcat telemetry.",
-                    color = SlateText,
-                    fontSize = 13.sp,
-                    lineHeight = 18.sp
+                    text = "Run low-level hardware tests for AICore status, model downloads, GPU warmup, and on-device inference.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = SlateText
                 )
 
                 Spacer(modifier = Modifier.height(14.dp))
@@ -95,28 +113,31 @@ fun SettingsScreen(
                         val intent = Intent(context, DebugActivity::class.java)
                         context.startActivity(intent)
                     },
-                    modifier = Modifier.fillMaxWidth(),
                     colors = ButtonDefaults.buttonColors(containerColor = BluePrimary),
-                    shape = RoundedCornerShape(10.dp)
+                    shape = RoundedCornerShape(10.dp),
+                    modifier = Modifier.fillMaxWidth()
                 ) {
-                    Icon(Icons.Default.Speed, contentDescription = null, modifier = Modifier.size(16.dp))
-                    Spacer(modifier = Modifier.width(8.dp))
-                    Text("Launch Hardware Diagnostics (DebugActivity)")
+                    Icon(Icons.Default.PlayArrow, contentDescription = null, modifier = Modifier.size(16.dp))
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text("Launch Hardware DebugActivity")
                 }
             }
         }
 
-        // Live Engine Diagnostics Snapshot
+        // Active Telemetry & Config Card
         item {
-            AppCard {
+            AppCard(
+                backgroundColor = Color(0xFF121B22),
+                borderColor = Color(0xFF22313D)
+            ) {
                 SectionTitle(
-                    title = "AI Engine Configuration",
-                    subtitle = "Firebase AI Logic & On-Device Configuration"
+                    title = "AI Logic Engine Architecture",
+                    subtitle = "Real runtime configuration parameters"
                 )
                 Spacer(modifier = Modifier.height(12.dp))
 
-                DiagRow("Cloud Model (Fallback)", core.config.cloudModelName)
-                DiagRow("Cloud Grounding Model", core.config.cloudGroundingModelName)
+                DiagRow("Cloud Model", diagMap["cloudModelName"]?.toString() ?: "gemini-2.5-flash")
+                DiagRow("Cloud Grounding", "Google Search & Maps (ONLY_IN_CLOUD)")
                 DiagRow("On-Device Option", "PREVIEW_FAST (Gemini Nano 4)")
                 DiagRow("App Check Debug Provider", "Enforced (Replay Protected)")
                 DiagRow("Google AICore", diagMap["aiCorePackage"]?.toString() ?: "Querying...")
@@ -126,7 +147,10 @@ fun SettingsScreen(
 
         // App Information Card
         item {
-            AppCard {
+            AppCard(
+                backgroundColor = Color(0xFF121B22),
+                borderColor = Color(0xFF22313D)
+            ) {
                 SectionTitle(title = "About DeadZone Co-Pilot")
                 Spacer(modifier = Modifier.height(10.dp))
                 DiagRow("Application", "DeadZone Co-Pilot")

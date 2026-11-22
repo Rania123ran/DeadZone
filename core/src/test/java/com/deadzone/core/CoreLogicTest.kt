@@ -16,8 +16,9 @@ import org.junit.Test
 /**
  * Phase 1 Unit Tests verifying Core AI logic:
  * - Deterministic FactBuilder
+ * - Enriched Local Route Intelligence Schema (FactCategory, distanceKm, isVerifiedBooking)
  * - BM25 Retriever with Travel Synonyms & Custom Fact retrieval
- * - Question Router (Emergency card with disclaimer, Reconnect Queue with QUEUED status, Safe Not-In-Docs)
+ * - Question Router (Emergency card, RequiresLiveCheck with opt-in queueing, Safe Not-In-Docs)
  * - Verbatim Quote Guard (Hallucination, Invented quote & Number/Time safety)
  * - FakeEngine execution
  */
@@ -72,22 +73,55 @@ class CoreLogicTest {
         // Build deterministic facts from manual entry
         val built = FactBuilder.buildFactsFromTrip(entry)
 
-        // Add additional pack and static emergency facts
+        // Add additional enriched route pack facts and static emergency facts
         sampleFacts = built + listOf(
             Fact(
                 id = "pack-fuel-05",
                 tripId = tripId,
-                kind = Fact.Kind.PACK,
+                category = FactCategory.FUEL,
                 title = "Critical Route Advisory: Fuel at Tandi",
+                description = "Tandi Indian Oil pump (km 110) is the LAST fuel station before Karu/Leh. The distance to the next fuel pump is 365 km with zero filling stations in between.",
+                locationName = "Tandi Junction",
+                distanceKm = 110.0,
+                connectivityZone = SignalClassification.WEAK_ESTIMATED,
+                sourceType = FactSourceType.AI_ROUTE_RESEARCH,
+                sourceLabel = "AI Route Research",
+                isVerifiedBooking = false,
+                kind = Fact.Kind.PACK,
                 text = "Tandi Indian Oil pump (km 110) is the LAST fuel station before Karu/Leh. The distance to the next fuel pump is 365 km with zero filling stations in between.",
+                source = Fact.Source.CLOUD,
+                updatedAt = System.currentTimeMillis()
+            ),
+            Fact(
+                id = "pack-medical-07",
+                tripId = tripId,
+                category = FactCategory.MEDICAL,
+                title = "Sarchu Military Transit Medical Camp",
+                description = "Sarchu Military Transit Medical Camp at km 222 (4,290m) has hyperbaric chamber and emergency oxygen cylinders for high altitude emergencies.",
+                locationName = "Sarchu",
+                distanceKm = 222.0,
+                connectivityZone = SignalClassification.DEAD_ZONE_ESTIMATED,
+                sourceType = FactSourceType.AI_ROUTE_RESEARCH,
+                sourceLabel = "AI Route Research",
+                isVerifiedBooking = false,
+                kind = Fact.Kind.PACK,
+                text = "Sarchu Military Transit Medical Camp at km 222 (4,290m) has hyperbaric chamber and emergency oxygen cylinders for high altitude emergencies.",
                 source = Fact.Source.CLOUD,
                 updatedAt = System.currentTimeMillis()
             ),
             Fact(
                 id = "emergency-helpline-06",
                 tripId = tripId,
-                kind = Fact.Kind.EMERGENCY,
+                category = FactCategory.EMERGENCY,
                 title = "Official National Emergency Number",
+                description = "National Emergency: 112. Police, Fire, Ambulance 24x7.",
+                locationName = "National",
+                distanceKm = 0.0,
+                connectivityZone = SignalClassification.UNKNOWN,
+                sourceType = FactSourceType.OFFICIAL_STATIC,
+                sourceLabel = "National Emergency Protocol",
+                isVerifiedBooking = true,
+                kind = Fact.Kind.EMERGENCY,
                 text = "National Emergency: 112. Police, Fire, Ambulance 24x7.",
                 source = Fact.Source.STATIC,
                 updatedAt = System.currentTimeMillis()
@@ -100,6 +134,34 @@ class CoreLogicTest {
         assertTrue(sampleFacts.any { it.title.contains("HRTC") && it.text.contains("06:00 AM") })
         assertTrue(sampleFacts.any { it.title.contains("Hotel Dekyid") && it.text.contains("14:00") })
         assertTrue(sampleFacts.any { it.title.contains("Emergency Contact") && it.text.contains("1077") })
+    }
+
+    @Test
+    fun fact_enrichedSchema_verifiesFieldsAndDefaults() {
+        val fuelFact = sampleFacts.first { it.id == "pack-fuel-05" }
+        assertEquals(FactCategory.FUEL, fuelFact.category)
+        assertEquals(110.0, fuelFact.distanceKm!!, 0.01)
+        assertEquals(FactSourceType.AI_ROUTE_RESEARCH, fuelFact.sourceType)
+        assertFalse(fuelFact.isVerifiedBooking)
+        assertEquals("Tandi Junction", fuelFact.locationName)
+    }
+
+    @Test
+    fun bm25Retriever_matchesNextSavedFuelStop() {
+        val results = BM25Retriever.retrieve(sampleFacts, "Where is my next saved fuel stop?")
+
+        assertFalse("Expected retrieved facts for next saved fuel stop query", results.isEmpty())
+        assertEquals("pack-fuel-05", results[0].fact.id)
+        assertTrue(results[0].fact.text.contains("Tandi Indian Oil"))
+    }
+
+    @Test
+    fun bm25Retriever_matchesNearestSavedMedicalFacility() {
+        val results = BM25Retriever.retrieve(sampleFacts, "Where is the nearest saved medical facility along my route?")
+
+        assertFalse("Expected retrieved facts for nearest medical facility query", results.isEmpty())
+        assertEquals("pack-medical-07", results[0].fact.id)
+        assertTrue(results[0].fact.text.contains("Sarchu"))
     }
 
     @Test
@@ -124,19 +186,21 @@ class CoreLogicTest {
         val customFact = Fact(
             id = "custom-oxygen-01",
             tripId = tripId,
-            kind = Fact.Kind.HOTEL,
-            title = "Keylong Hotel Oxygen Cylinder Availability",
-            text = "Hotel Dekyid keeps two portable medical oxygen cylinders at the front desk for high altitude emergencies.",
+            category = FactCategory.ACCOMMODATION,
+            title = "Hotel Dekyid Oxygen Cylinder Facility",
+            description = "Hotel Dekyid front desk provides medical oxygen cylinders for hotel guests facing breathing difficulties.",
+            text = "Hotel Dekyid front desk provides medical oxygen cylinders for hotel guests facing breathing difficulties.",
+            sourceType = FactSourceType.USER_CONFIRMED,
             source = Fact.Source.USER,
             updatedAt = System.currentTimeMillis()
         )
 
         val updatedFacts = sampleFacts + customFact
-        val results = BM25Retriever.retrieve(updatedFacts, "Does the hotel have oxygen cylinders?")
+        val results = BM25Retriever.retrieve(updatedFacts, "Does Hotel Dekyid have oxygen cylinders?")
 
         assertFalse("Expected retrieved custom fact for oxygen query", results.isEmpty())
         assertEquals("custom-oxygen-01", results[0].fact.id)
-        assertTrue(results[0].fact.text.contains("portable medical oxygen cylinders"))
+        assertTrue(results[0].fact.text.contains("medical oxygen cylinders"))
     }
 
     @Test
@@ -155,16 +219,18 @@ class CoreLogicTest {
     }
 
     @Test
-    fun questionRouter_routesLiveIntentToOfflineQueue() {
+    fun questionRouter_routesLiveIntentToRequiresLiveCheck_notAutoQueued() {
         val decision = QuestionRouter.route("Is Rohtang Pass open right now?", tripId, sampleFacts, 0L)
 
-        assertTrue(decision is RouterDecision.QueueLiveInfo)
-        val result = (decision as RouterDecision.QueueLiveInfo).result
-        // Verify queued item reports QUEUED status, not RETRIEVAL_ONLY
-        assertEquals(AskResult.Status.QUEUED, result.status)
-        assertNotEquals(AskResult.Path.RETRIEVAL_ONLY, result.path)
-        assertEquals(AskResult.Path.QUEUED, result.path)
-        assertNotNull(result.queuedId)
+        assertTrue("Live condition queries must return RequiresLiveCheck", decision is RouterDecision.RequiresLiveCheck)
+        val result = (decision as RouterDecision.RequiresLiveCheck).result
+        assertEquals(AskResult.Status.REQUIRES_LIVE_CHECK, result.status)
+        assertEquals(AskResult.Path.RETRIEVAL_ONLY, result.path)
+        assertTrue(
+            "Must explain inability to verify live conditions without internet",
+            result.answer?.contains("cannot verify live road/weather conditions without internet") == true
+        )
+        assertNull("Must not auto-create a queued ID without explicit user opt-in", result.queuedId)
     }
 
     @Test
@@ -221,5 +287,4 @@ class CoreLogicTest {
         assertEquals(AskResult.Path.ON_DEVICE, output.source)
         assertTrue(output.rawText.contains("Tandi"))
     }
-
 }

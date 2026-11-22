@@ -18,7 +18,8 @@ data class AskResult(
         ANSWERED,
         QUEUED,
         NOT_IN_DOCS,
-        ERROR
+        ERROR,
+        REQUIRES_LIVE_CHECK
     }
 
     @Serializable
