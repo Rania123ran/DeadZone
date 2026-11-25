@@ -8,10 +8,10 @@ data class ModelOutput(
     val source: AskResult.Path,
     val modelName: String = when (source) {
         AskResult.Path.ON_DEVICE -> "On-Device: Gemini Nano (PREVIEW_FAST)"
-        AskResult.Path.CLOUD -> "Cloud: gemini-3.8-flash"
+        AskResult.Path.CLOUD -> "Cloud: gemini-2.5-flash"
         AskResult.Path.STATIC -> "Static Emergency Protocol"
         AskResult.Path.QUEUED -> "Offline Reconnect Queue"
-        AskResult.Path.RETRIEVAL_ONLY -> "Retrieval Only"
+        AskResult.Path.RETRIEVAL_ONLY -> "Offline Hybrid · Local BM25 + VerbatimGuard"
     }
 )
 

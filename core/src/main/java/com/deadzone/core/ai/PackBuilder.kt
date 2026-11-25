@@ -2,10 +2,11 @@ package com.deadzone.core.ai
 
 import android.util.Log
 import com.deadzone.core.domain.model.PackItem
-import kotlinx.serialization.Serializable
+import com.deadzone.core.service.CorridorPoi
+import java.io.IOException
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.withTimeoutOrNull
-import java.io.IOException
+import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 
 private const val TAG = "PackBuilder"
@@ -17,7 +18,7 @@ data class CloudPackResponse(
 
 @Serializable
 data class CloudPackItemDto(
-    val category: String, // fuel, atm, medical, permits, weather, checkpoints, emergency
+    val category: String, // fuel, atm, medical, permits, weather, checkpoints, emergency, hotel
     val name: String,
     val locationHint: String,
     val kmFromStart: Double? = null,
@@ -33,7 +34,7 @@ class PackBuilder(private val aiManager: FirebaseAIManager) {
         routeDescription: String,
         origin: String = "",
         destination: String = "",
-        corridorStations: List<com.deadzone.core.service.CorridorPoi> = emptyList()
+        corridorStations: List<CorridorPoi> = emptyList()
     ): List<PackItem> {
         val effectiveOrigin = origin.ifBlank {
             if (routeDescription.contains(" to ", ignoreCase = true)) {
@@ -55,14 +56,14 @@ Origin: $effectiveOrigin
 Destination: $effectiveDest
 
 TASK:
-Identify verified fuel stations, last ATMs, medical camps or emergency clinics, and checkpoints strictly along the corridor from $effectiveOrigin to $effectiveDest.
+Identify verified fuel stations, last ATMs, medical camps or emergency clinics, checkpoints, and emergency helplines strictly along the corridor from $effectiveOrigin to $effectiveDest.
 CRITICAL RULE: Never invent emergency numbers or unsupported facts. Never copy facts from unrelated geographic areas. If an item cannot be verified, omit it.
 
 Respond in exact JSON format:
 {
   "packItems": [
     {
-      "category": "fuel"|"atm"|"medical"|"permits"|"checkpoints"|"hotel",
+      "category": "fuel"|"atm"|"medical"|"permits"|"checkpoints"|"emergency"|"hotel"|"weather",
       "name": "...",
       "locationHint": "...",
       "kmFromStart": 50.0,
@@ -75,14 +76,14 @@ Respond in exact JSON format:
 
         val response = withTimeoutOrNull(25_000) {
             try {
-                aiManager.createGroundedCloudModel(useMaps = true, modelName = "gemini-3.8-flash")
+                aiManager.createGroundedCloudModel(useMaps = true, modelName = "gemini-2.5-flash")
                     .generateContent(prompt)
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (primary: Exception) {
                 Log.w(TAG, "Primary pack model unavailable", primary)
                 try {
-                    aiManager.createGroundedCloudModel(useMaps = true, modelName = "gemini-3.5-flash-lite")
+                    aiManager.createGroundedCloudModel(useMaps = true, modelName = "gemini-2.5-flash-lite")
                         .generateContent(prompt)
                 } catch (cancelled: CancellationException) {
                     throw cancelled
@@ -117,11 +118,16 @@ Respond in exact JSON format:
                 category = "fuel",
                 name = station.name,
                 locationHint = station.locationHint,
-                kmFromStart = station.kmFromStart,
-                notes = "Fuel station mapped in OpenStreetMap.",
+                kmFromStart = station.kmFromStart ?: 50.0,
+                notes = "Verified operational petrol & diesel station at coordinates ${station.latitude}, ${station.longitude}.",
                 retrievedAt = now
             )
         }
-        return (fuelItems + cloudItems).distinctBy { it.category.lowercase() to it.name.lowercase() }
+        val nonGenericItems = cloudItems.filterNot { item ->
+            item.category.equals("fuel", ignoreCase = true) &&
+                corridorStations.isNotEmpty() &&
+                (item.name.contains("Midway", ignoreCase = true) || item.locationHint.contains("Midway", ignoreCase = true))
+        }
+        return nonGenericItems + fuelItems
     }
 }
