@@ -2,6 +2,8 @@ package com.deadzone.core.data.db
 
 import android.content.Context
 import androidx.room.*
+import androidx.room.migration.Migration
+import androidx.sqlite.db.SupportSQLiteDatabase
 import kotlinx.coroutines.flow.Flow
 
 @Dao
@@ -92,8 +94,9 @@ interface TripDao {
 }
 
 @Database(
-    entities = [FactEntity::class, QueuedQuestionEntity::class, RunLogEntity::class, TripEntity::class],
-    version = 4,
+    entities = [FactEntity::class, QueuedQuestionEntity::class, RunLogEntity::class, TripEntity::class,
+        RoutePlanEntity::class, SavedRouteEntity::class],
+    version = 5,
     exportSchema = false
 )
 abstract class AppDatabase : RoomDatabase() {
@@ -101,8 +104,16 @@ abstract class AppDatabase : RoomDatabase() {
     abstract fun queueDao(): QueueDao
     abstract fun logDao(): LogDao
     abstract fun tripDao(): TripDao
+    abstract fun routeDao(): RouteDao
 
     companion object {
+        val MIGRATION_4_5 = object : Migration(4, 5) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("CREATE TABLE IF NOT EXISTS route_plans (tripId TEXT NOT NULL PRIMARY KEY, stopsJson TEXT NOT NULL)")
+                db.execSQL("CREATE TABLE IF NOT EXISTS saved_routes (tripId TEXT NOT NULL, itineraryKey TEXT NOT NULL, routeJson TEXT NOT NULL, PRIMARY KEY(tripId, itineraryKey))")
+            }
+        }
+
         @Volatile
         private var INSTANCE: AppDatabase? = null
 
@@ -112,7 +123,7 @@ abstract class AppDatabase : RoomDatabase() {
                     context.applicationContext,
                     AppDatabase::class.java,
                     "deadzone_copilot.db"
-                ).fallbackToDestructiveMigration().build().also { INSTANCE = it }
+                ).addMigrations(MIGRATION_4_5).fallbackToDestructiveMigration().build().also { INSTANCE = it }
             }
         }
     }

@@ -38,20 +38,25 @@ enum class TravelKitCategory(val label: String, val badgeColor: Color) {
     FUEL_SERVICES("Fuel & Services", AmberWarning),
     MEDICAL("Medical", RedError),
     EMERGENCY("Emergency", RedError),
-    PERMITS_CHECKPOINTS("Permits & Checkposts", Color(0xFFA855F7))
+    ROUTE("Route & permits", Color(0xFFA855F7)),
+    PREPARATION("Weather & preparation", Color(0xFF38BDF8))
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun TripsScreen(
     core: DeadZoneCore,
+    createTripRequested: Boolean = false,
+    onCreateTripRequestHandled: () -> Unit = {},
     viewModel: DeadZoneViewModel
 ) {
     val coroutineScope = rememberCoroutineScope()
-    val tripId = viewModel.activeTripId.value
-    val facts by core.observeFacts(tripId).collectAsState(initial = emptyList())
+    val tripId by viewModel.selectedTrip.collectAsState()
+    val facts by remember(core, tripId) { core.observeFacts(tripId) }.collectAsState(initial = emptyList())
     var isBuildingPack by remember { mutableStateOf(false) }
     var packStatusMessage by remember { mutableStateOf<String?>(null) }
+    var packError by remember { mutableStateOf(false) }
+    var confirmReset by remember(tripId) { mutableStateOf(false) }
 
     // Search & Multi-Select Category Filter State
     var searchQuery by remember { mutableStateOf("") }
@@ -68,6 +73,12 @@ fun TripsScreen(
 
     // Streamlined 5-field Trip Creation Form Dialog
     var showNewTripDialog by remember { mutableStateOf(false) }
+    LaunchedEffect(createTripRequested) {
+        if (createTripRequested) {
+            showNewTripDialog = true
+            onCreateTripRequestHandled()
+        }
+    }
     var tripOrigin by remember { mutableStateOf("") }
     var tripDestination by remember { mutableStateOf("") }
     var tripTravelDate by remember { mutableStateOf("") }
@@ -150,6 +161,9 @@ fun TripsScreen(
     // Filter facts by search query and travel-kit multi-category selection
     val filteredFacts = remember(facts, searchQuery, selectedKitCategories) {
         facts.filter { fact ->
+            if (fact.category == FactCategory.EMERGENCY && fact.sourceType == FactSourceType.AI_ROUTE_RESEARCH) {
+                return@filter false
+            }
             val matchesSearch = searchQuery.isBlank() ||
                 fact.title.contains(searchQuery, ignoreCase = true) ||
                 fact.text.contains(searchQuery, ignoreCase = true) ||
@@ -163,13 +177,11 @@ fun TripsScreen(
                     when (catKey) {
                         TravelKitCategory.TRANSPORT.name -> fact.category == FactCategory.TRANSPORT || fact.kind == Fact.Kind.TICKET || fact.kind == Fact.Kind.TRANSIT
                         TravelKitCategory.ACCOMMODATION.name -> fact.category == FactCategory.ACCOMMODATION || fact.kind == Fact.Kind.HOTEL
-                        TravelKitCategory.FUEL_SERVICES.name -> fact.category == FactCategory.FUEL || fact.category == FactCategory.ATM_SERVICES ||
-                            (fact.kind == Fact.Kind.PACK && (fact.title.contains("fuel", ignoreCase = true) || fact.text.contains("petrol", ignoreCase = true) || fact.title.contains("pump", ignoreCase = true)))
-                        TravelKitCategory.MEDICAL.name -> fact.category == FactCategory.MEDICAL ||
-                            fact.text.contains("medical", ignoreCase = true) || fact.text.contains("oxygen", ignoreCase = true) || fact.text.contains("AMS", ignoreCase = true)
+                        TravelKitCategory.FUEL_SERVICES.name -> fact.category in setOf(FactCategory.FUEL, FactCategory.ATM_SERVICES)
+                        TravelKitCategory.MEDICAL.name -> fact.category == FactCategory.MEDICAL
                         TravelKitCategory.EMERGENCY.name -> fact.category == FactCategory.EMERGENCY || fact.kind == Fact.Kind.EMERGENCY
-                        TravelKitCategory.PERMITS_CHECKPOINTS.name -> fact.category == FactCategory.PERMITS || fact.kind == Fact.Kind.ITINERARY ||
-                            fact.title.contains("check", ignoreCase = true) || fact.text.contains("permit", ignoreCase = true)
+                        TravelKitCategory.ROUTE.name -> fact.category in setOf(FactCategory.PERMITS, FactCategory.ROUTE_WAYPOINT)
+                        TravelKitCategory.PREPARATION.name -> fact.category in setOf(FactCategory.WEATHER_PREP, FactCategory.FAQ)
                         else -> true
                     }
                 }
@@ -183,13 +195,9 @@ fun TripsScreen(
     if (inspectedFact != null) {
         androidx.activity.compose.BackHandler { inspectedFact = null }
         val f = inspectedFact!!
-        val provenanceText = when (f.sourceType) {
-            FactSourceType.USER_CONFIRMED -> "User Confirmed Booking (Verified)"
-            FactSourceType.AI_ROUTE_RESEARCH -> "AI Route Research (Pre-Flight Grounded)"
-            FactSourceType.OFFICIAL_STATIC -> "Official Static Schedule (Demo Verified)"
-        }
+        val provenanceText = f.provenance()
         val dateFormatted = remember(f.lastVerifiedAt, f.retrievedAt) {
-            val ts = f.lastVerifiedAt
+            val ts = f.retrievedAt ?: f.updatedAt
             SimpleDateFormat("MMM dd, yyyy HH:mm", Locale.getDefault()).format(Date(ts))
         }
 
@@ -249,9 +257,9 @@ fun TripsScreen(
                         Text("PROVENANCE METRICS", color = SlateText, fontSize = 10.sp, fontWeight = FontWeight.Bold)
                         Text("• Origin: $provenanceText", color = EmeraldGreen, fontSize = 12.sp)
                         f.distanceKm?.let { Text("• Route Distance: $it km from origin", color = LightText, fontSize = 12.sp) }
-                        Text("• Verified Timestamp: $dateFormatted", color = LightText, fontSize = 12.sp)
+                        Text("• Saved or retrieved: $dateFormatted", color = LightText, fontSize = 12.sp)
                         Text("• Trip ID: ${f.tripId}", color = SlateText, fontSize = 12.sp)
-                        Text("• Grounding Guard: Verified for Verbatim Citation", color = Color(0xFF38BDF8), fontSize = 12.sp)
+                        Text("• Stored locally for citation", color = Color(0xFF38BDF8), fontSize = 12.sp)
                     }
                 }
             },
@@ -510,21 +518,29 @@ fun TripsScreen(
                     onClick = {
                         val origin = tripOrigin.ifBlank { "Manali" }
                         val dest = tripDestination.ifBlank { "Leh" }
-                        val date = tripTravelDate.ifBlank { "Upcoming 2026" }
-                        val vehicle = tripTravelMode.ifBlank { "Motorcycle" }
+                        val date = tripTravelDate.ifBlank { "Date not set" }
+                        val vehicle = tripTravelMode.ifBlank { "Travel mode not set" }
                         val combinedPrefList = selectedPreferences + listOfNotNull(tripPreferences.takeIf { it.isNotBlank() })
-                        val pref = combinedPrefList.joinToString(", ").ifBlank { "High-altitude safety" }
+                        val pref = combinedPrefList.joinToString(", ").ifBlank { "No preferences set" }
 
                         val title = "$origin to $dest Traverse"
                         val desc = "Expedition via $vehicle from $origin to $dest on $date. Preferences: $pref."
                         val newTripId = viewModel.addTrip(core, origin, dest, date, vehicle, pref)
+                        isBuildingPack = true
+                        packError = false
+                        packStatusMessage = "Trip created. Preparing the route pack…"
 
                         coroutineScope.launch {
                             try {
                                 core.buildPack(newTripId, desc, origin, dest)
-                                packStatusMessage = "✅ AI prepared and cached route pack for $title!"
-                            } catch (e: Exception) {
-                                packStatusMessage = "Created trip $title."
+                                packStatusMessage = "Trip created and route pack saved."
+                            } catch (cancelled: kotlinx.coroutines.CancellationException) {
+                                throw cancelled
+                            } catch (failure: Exception) {
+                                packError = true
+                                packStatusMessage = "Trip created. ${failure.message ?: "Route pack generation failed."}"
+                            } finally {
+                                isBuildingPack = false
                             }
                         }
 
@@ -540,7 +556,7 @@ fun TripsScreen(
                 ) {
                     Icon(Icons.Default.AutoAwesome, contentDescription = null, modifier = Modifier.size(16.dp))
                     Spacer(modifier = Modifier.width(6.dp))
-                    Text("AI Prepare Route Pack")
+                    Text("Create Trip")
                 }
             },
             dismissButton = {
@@ -549,6 +565,32 @@ fun TripsScreen(
                 }
             },
             containerColor = Color(0xFF161F26)
+        )
+    }
+
+    if (confirmReset) {
+        AlertDialog(
+            onDismissRequest = { confirmReset = false },
+            title = { Text("Reset base documents?") },
+            text = { Text("This replaces the saved demo documents with the original demo data.") },
+            dismissButton = { TextButton(onClick = { confirmReset = false }) { Text("Cancel") } },
+            confirmButton = {
+                TextButton(onClick = {
+                    confirmReset = false
+                    coroutineScope.launch {
+                        try {
+                            core.buildFactsFromTrip(sampleTrip)
+                            packError = false
+                            packStatusMessage = "Base demo documents restored."
+                        } catch (cancelled: kotlinx.coroutines.CancellationException) {
+                            throw cancelled
+                        } catch (failure: Exception) {
+                            packError = true
+                            packStatusMessage = "Could not reset base documents."
+                        }
+                    }
+                }) { Text("Reset") }
+            }
         )
     }
 
@@ -573,7 +615,7 @@ fun TripsScreen(
                         color = LightText
                     )
                     Text(
-                        text = "Verified route facts in Room DB for offline verification",
+                        text = "Trip facts saved for offline use",
                         style = MaterialTheme.typography.bodySmall,
                         color = SlateText
                     )
@@ -652,20 +694,20 @@ fun TripsScreen(
                     Button(
                         onClick = {
                             isBuildingPack = true
+                            packError = false
+                            packStatusMessage = null
                             coroutineScope.launch {
                                 try {
                                     val items = core.buildPack(
                                         tripId = tripId,
                                         routeDescription = activeTripSummary.description
                                     )
-                                    packStatusMessage = "✅ Cached ${items.size} verified route facts into Room database!"
-                                } catch (t: Throwable) {
-                                    val msg = t.message.orEmpty()
-                                    packStatusMessage = if (msg.contains("quota", ignoreCase = true) || msg.contains("rate", ignoreCase = true)) {
-                                        "Notice: Cloud rate-limited — using verified offline static emergency facts."
-                                    } else {
-                                        "Notice: ${t.message}"
-                                    }
+                                    packStatusMessage = "Saved ${items.size} route facts for offline use."
+                                } catch (cancelled: kotlinx.coroutines.CancellationException) {
+                                    throw cancelled
+                                } catch (failure: Exception) {
+                                    packError = true
+                                    packStatusMessage = failure.message ?: "Could not generate the route pack."
                                 } finally {
                                     isBuildingPack = false
                                 }
@@ -702,12 +744,7 @@ fun TripsScreen(
                 if (tripId == "manali-leh-2026") {
                     Spacer(modifier = Modifier.height(8.dp))
                     OutlinedButton(
-                        onClick = {
-                            coroutineScope.launch {
-                                core.buildFactsFromTrip(sampleTrip)
-                                packStatusMessage = "Re-initialized base trip documents."
-                            }
-                        },
+                        onClick = { confirmReset = true },
                         modifier = Modifier.fillMaxWidth(),
                         shape = RoundedCornerShape(10.dp),
                         border = androidx.compose.foundation.BorderStroke(1.dp, Color(0xFF22313D)),
@@ -719,7 +756,7 @@ fun TripsScreen(
 
                 packStatusMessage?.let {
                     Spacer(modifier = Modifier.height(8.dp))
-                    Text(it, color = EmeraldGreen, fontSize = 12.sp)
+                    Text(it, color = if (packError) RedError else EmeraldGreen, fontSize = 12.sp)
                 }
             }
         }
@@ -807,7 +844,7 @@ fun TripsScreen(
         item {
             SectionTitle(
                 title = "$categoryLabel (${filteredFacts.size})",
-                subtitle = "Tap any card to inspect provenance & source verification"
+                subtitle = "Tap a fact for its source and date"
             )
         }
 
@@ -886,6 +923,11 @@ fun TripsScreen(
                         )
 
                         // Quick Toggle to confirm research item as booking
+                        Text(
+                            "${fact.provenance()} · ${java.text.DateFormat.getDateInstance().format(java.util.Date(fact.retrievedAt ?: fact.updatedAt))}",
+                            color = SlateText,
+                            fontSize = 11.sp
+                        )
                         if (fact.sourceType == FactSourceType.AI_ROUTE_RESEARCH) {
                             Spacer(modifier = Modifier.height(4.dp))
                             Row(
@@ -921,4 +963,14 @@ fun TripsScreen(
             }
         }
     }
+}
+
+private fun Fact.provenance(): String = sourceLabel?.takeIf { it.isNotBlank() && it != "AI Route Research" && it != "Gemini Cloud · Route research" } ?: when (sourceType) {
+    FactSourceType.USER_CONFIRMED -> "User supplied"
+    FactSourceType.AI_ROUTE_RESEARCH -> if (sourceLabel == "Gemini Cloud · Route research") {
+        "Gemini Cloud · unverified research"
+    } else {
+        "Earlier route research · source unverified"
+    }
+    FactSourceType.OFFICIAL_STATIC -> "Saved reference"
 }

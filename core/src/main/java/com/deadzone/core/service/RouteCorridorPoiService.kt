@@ -2,6 +2,7 @@ package com.deadzone.core.service
 
 import android.location.Location
 import android.util.Log
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
@@ -41,7 +42,8 @@ object RouteCorridorPoiService {
         originLng: Double,
         destLat: Double,
         destLng: Double,
-        maxResults: Int = 15
+        maxResults: Int = 15,
+        roadGeometry: List<RouteCoordinate> = emptyList()
     ): List<CorridorPoi> = withContext(Dispatchers.IO) {
         try {
             // Calculate corridor bounding box with safety padding (~6.5 km)
@@ -53,18 +55,24 @@ object RouteCorridorPoiService {
             val east = (maxOf(originLng, destLng) + padLng).coerceIn(-180.0, 180.0)
 
             // Clamp bounding box to avoid querying disproportionate areas
-            if ((north - south) > 3.0 || (east - west) > 3.0) {
+            if (roadGeometry.isEmpty() && ((north - south) > 3.0 || (east - west) > 3.0)) {
                 Log.w(TAG, "Corridor bounding box span is large (${north - south} x ${east - west}), skipping raw query.")
                 return@withContext emptyList()
             }
 
             val bboxStr = String.format(Locale.US, "%.5f,%.5f,%.5f,%.5f", south, west, north, east)
 
+            val area = if (roadGeometry.isEmpty()) bboxStr else {
+                val stride = ((roadGeometry.size - 1) / 199).coerceAtLeast(1)
+                val points = roadGeometry.filterIndexed { index, _ -> index % stride == 0 || index == roadGeometry.lastIndex }
+                "around:1500," + points.joinToString(",") { "${it.latitude},${it.longitude}" }
+            }
+
             val overpassQuery = """
                 [out:json][timeout:5];
                 (
-                  node["amenity"="fuel"]($bboxStr);
-                  way["amenity"="fuel"]($bboxStr);
+                  node["amenity"="fuel"]($area);
+                  way["amenity"="fuel"]($area);
                 );
                 out center 40;
             """.trimIndent()
@@ -188,6 +196,8 @@ object RouteCorridorPoiService {
 
             Log.i(TAG, "Overpass API resolved ${uniqueStations.size} real fuel stations along corridor.")
             uniqueStations
+        } catch (cancelled: CancellationException) {
+            throw cancelled
         } catch (e: Exception) {
             Log.w(TAG, "Failed to fetch Overpass fuel stations (timeout or offline): ${e.message}")
             emptyList()

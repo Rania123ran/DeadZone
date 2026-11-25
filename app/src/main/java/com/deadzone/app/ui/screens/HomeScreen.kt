@@ -33,24 +33,21 @@ fun HomeScreen(
     onNavigateToAssistant: () -> Unit,
     onNavigateToRoute: () -> Unit,
     onNavigateToTrips: () -> Unit,
+    onCreateTrip: () -> Unit,
     onNavigateToOffline: () -> Unit,
     onNavigateToSettings: () -> Unit
 ) {
     val connectivity by core.connectivity.collectAsState(initial = ConnectivityState.OFFLINE)
-    val tripId = viewModel.activeTripId.value
-    val facts by core.observeFacts(tripId).collectAsState(initial = emptyList())
+    val tripId by viewModel.selectedTrip.collectAsState()
+    val facts by remember(core, tripId) { core.observeFacts(tripId) }.collectAsState(initial = emptyList())
     val queue by core.observeQueue(tripId).collectAsState(initial = emptyList())
 
     val scrollState = rememberScrollState()
 
-    // Deterministic readiness checklist computed from real Room facts
+    val stops by remember(core, tripId) { core.routes.observeStops(tripId) }.collectAsState(initial = emptyList())
     val hasTransport = facts.any { it.kind == Fact.Kind.TICKET || it.kind == Fact.Kind.TRANSIT }
     val hasHotel = facts.any { it.kind == Fact.Kind.HOTEL }
-    val hasEmergency = facts.any { it.kind == Fact.Kind.EMERGENCY }
-    val hasPack = facts.any { it.kind == Fact.Kind.PACK }
-
-    val readinessScore = listOf(hasTransport, hasHotel, hasEmergency, hasPack, facts.size >= 3).count { it }
-    val readinessPercent = (readinessScore / 5f * 100).toInt()
+    val hasFuel = facts.any { it.category == com.deadzone.core.domain.model.FactCategory.FUEL }
 
     Column(
         modifier = Modifier
@@ -188,18 +185,17 @@ fun HomeScreen(
 
             Spacer(modifier = Modifier.height(10.dp))
             Text(
-                text = activeTrip.title,
+                text = listOf(activeTrip.origin, activeTrip.destination).filter { it.isNotBlank() }
+                    .joinToString(" → ").ifBlank { activeTrip.title },
                 style = MaterialTheme.typography.titleLarge,
                 fontWeight = FontWeight.Bold,
                 color = LightText
             )
             Spacer(modifier = Modifier.height(4.dp))
-            Text(
-                text = activeTrip.description,
-                style = MaterialTheme.typography.bodyMedium,
-                color = SlateText,
-                lineHeight = 18.sp
-            )
+            val plannedStop = stops.firstOrNull()?.name?.substringBefore(",") ?: activeTrip.destination
+            if (plannedStop.isNotBlank()) Text("First planned stop · $plannedStop", color = SlateText)
+            if (tripId == "manali-leh-2026") Text("Demo trip", color = SlateText, fontSize = 12.sp)
+            TextButton(onClick = onCreateTrip) { Text("+ Create Trip") }
 
             Spacer(modifier = Modifier.height(14.dp))
             Row(
@@ -236,52 +232,14 @@ fun HomeScreen(
             backgroundColor = Color(0xFF121B22),
             borderColor = Color(0xFF22313D)
         ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                SectionTitle(
-                    title = "Pre-Flight Readiness",
-                    subtitle = "Computed from actual Room database facts"
-                )
-                StatusBadge(
-                    label = "$readinessPercent% READY",
-                    containerColor = if (readinessPercent >= 80) EmeraldBg else AmberBg,
-                    contentColor = if (readinessPercent >= 80) EmeraldGreen else AmberWarning
-                )
-            }
-
-            Spacer(modifier = Modifier.height(12.dp))
-            LinearProgressIndicator(
-                progress = { readinessScore / 5f },
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(6.dp),
-                color = if (readinessPercent >= 80) EmeraldGreen else AmberWarning,
-                trackColor = Color(0xFF161F26),
+            SectionTitle(
+                title = "Available offline",
+                subtitle = "${facts.size} saved trip facts"
             )
-
-            Spacer(modifier = Modifier.height(12.dp))
-
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                ReadinessCheckItem(
-                    label = "Transport tickets & seat numbers cached",
-                    isReady = hasTransport
-                )
-                ReadinessCheckItem(
-                    label = "Hotel vouchers & check-in times stored",
-                    isReady = hasHotel
-                )
-                ReadinessCheckItem(
-                    label = "Last fuel stop (Tandi) & reserves verified",
-                    isReady = hasPack
-                )
-                ReadinessCheckItem(
-                    label = "Official emergency numbers (112, 1077) indexed",
-                    isReady = hasEmergency
-                )
-            }
+            Spacer(modifier = Modifier.height(8.dp))
+            ReadinessCheckItem("Transport details", hasTransport)
+            ReadinessCheckItem("Accommodation details", hasHotel)
+            ReadinessCheckItem("Fuel information", hasFuel)
 
             Spacer(modifier = Modifier.height(10.dp))
             OutlinedButton(
@@ -335,48 +293,6 @@ fun HomeScreen(
             }
         }
 
-        // Next Itinerary Milestone Card
-        val currentIndex = viewModel.currentCheckpointIndex.intValue
-        val nextCheckpoint = if (currentIndex + 1 < viewModel.checkpoints.size) {
-            viewModel.checkpoints[currentIndex + 1]
-        } else {
-            null
-        }
-
-        AppCard(
-            backgroundColor = Color(0xFF121B22),
-            borderColor = Color(0xFF22313D)
-        ) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Icon(Icons.Default.Navigation, contentDescription = null, tint = EmeraldGreen)
-                Spacer(modifier = Modifier.width(8.dp))
-                SectionTitle(
-                    title = "Next Itinerary Milestone",
-                    subtitle = if (nextCheckpoint != null) "Stage ${currentIndex + 2} of ${viewModel.checkpoints.size}" else "Expedition Terminus"
-                )
-            }
-            Spacer(modifier = Modifier.height(8.dp))
-            if (nextCheckpoint != null) {
-                Text(
-                    text = "${nextCheckpoint.name} (${nextCheckpoint.elevation}, ${nextCheckpoint.distanceKm})",
-                    style = MaterialTheme.typography.titleSmall,
-                    fontWeight = FontWeight.Bold,
-                    color = LightText
-                )
-                Spacer(modifier = Modifier.height(4.dp))
-                Text(
-                    text = nextCheckpoint.description,
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = SlateText
-                )
-            } else {
-                Text(
-                    text = "All expedition checkpoints traversed successfully! Arrived safely at Leh terminus.",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = EmeraldGreen
-                )
-            }
-        }
     }
 }
 

@@ -199,7 +199,7 @@ fun OfflineScreen(
                     Icon(Icons.Default.Warning, contentDescription = null, tint = RedError)
                     Spacer(modifier = Modifier.width(8.dp))
                     Text(
-                        text = "Official Emergency Contacts",
+                        text = "Emergency information",
                         fontWeight = FontWeight.Bold,
                         color = RedError,
                         fontSize = 15.sp
@@ -207,11 +207,7 @@ fun OfflineScreen(
                 }
                 Spacer(modifier = Modifier.height(8.dp))
                 Text(
-                    text = "• National All-India Emergency: 112 (Police, Fire, Medical 24x7)\n" +
-                           "• Himachal Disaster Helpline: 1077\n" +
-                           "• Leh Ladakh Disaster Management: 01982-255530\n" +
-                           "• BRO Snow Clearance Project Himank: Channel Radio VHF\n" +
-                           "• Keylong District Hospital Emergency: 01900-222225",
+                    text = com.deadzone.core.router.emergencyGuidance(tripId),
                     color = LightText,
                     fontSize = 13.sp,
                     lineHeight = 20.sp

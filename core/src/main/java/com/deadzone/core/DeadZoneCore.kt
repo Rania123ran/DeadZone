@@ -1,6 +1,10 @@
 package com.deadzone.core
 
 import android.content.Context
+import com.deadzone.core.service.RouteRepository
+import com.deadzone.core.service.RouteItinerary
+import com.deadzone.core.service.RoutePlace
+import kotlinx.coroutines.flow.combine
 import android.util.Log
 import com.deadzone.core.ai.*
 import com.deadzone.core.service.RouteCorridorPoiService
@@ -50,6 +54,8 @@ class DeadZoneCore(
     val aiManager: FirebaseAIManager = FirebaseAIManager(context.applicationContext, config)
     private val activeEngine: InferenceEngine = customEngine ?: aiManager
     val connectivityMonitor = ConnectivityMonitor(context.applicationContext, config)
+    val routes = RouteRepository(database.routeDao())
+
     val syncManager = SyncManager(context.applicationContext, database, aiManager)
     val packBuilder = PackBuilder(aiManager)
 
@@ -143,9 +149,23 @@ class DeadZoneCore(
     }
 
     fun observeFacts(tripId: String): Flow<List<Fact>> {
-        return database.factDao().observeFactsForTrip(tripId).map { list ->
-            list.map { it.toDomain() }
+        return combine(database.factDao().observeFactsForTrip(tripId), routes.observeStops(tripId), observeTrips()) { facts, stops, trips ->
+            facts.map { it.toDomain() } + itineraryFacts(tripId, trips.find { it.id == tripId }, stops)
         }
+    }
+
+    private fun itineraryFacts(tripId: String, trip: TripEntity?, stops: List<RoutePlace>): List<Fact> {
+        if (trip == null || stops.isEmpty()) return emptyList()
+        val itinerary = RouteItinerary(trip.origin, stops, trip.destination)
+        return listOf(Fact(
+            id = "$tripId-custom-itinerary",
+            tripId = tripId,
+            title = "Custom itinerary and ordered route stops",
+            description = itinerary.label,
+            sourceType = FactSourceType.USER_CONFIRMED,
+            sourceLabel = "Planned itinerary",
+            lastVerifiedAt = trip.createdAt
+        ))
     }
 
     /**
@@ -158,6 +178,8 @@ class DeadZoneCore(
         val safeResult = withTimeoutOrNull(12000L) {
             try {
                 val allFacts = database.factDao().getFactsForTrip(tripId).map { it.toDomain() }
+                    .filter { it.sourceType != FactSourceType.AI_ROUTE_RESEARCH || it.isVerifiedBooking } +
+                    itineraryFacts(tripId, database.tripDao().getTripById(tripId), routes.stops(tripId))
 
                 // 1. Deterministic Router
                 val decision = QuestionRouter.route(question, tripId, allFacts, start)
@@ -488,6 +510,7 @@ class DeadZoneCore(
         origin: String = "",
         destination: String = ""
     ): List<PackItem> = withContext(Dispatchers.IO) {
+        check(aiManager.isConfigured()) { "Gemini Cloud is unavailable because Firebase is not configured in this build." }
         val tripEntity = database.tripDao().getTripById(tripId)
         val effOrigin = origin.ifBlank { tripEntity?.origin.orEmpty() }
         val effDest = destination.ifBlank { tripEntity?.destination.orEmpty() }
@@ -511,15 +534,16 @@ class DeadZoneCore(
             }
         }
 
-        val items = packBuilder.buildPack(tripId, routeDescription, effOrigin, effDest, corridorStations)
+        val items = packBuilder.buildPack(routeDescription, effOrigin, effDest, corridorStations)
         val packFacts = items.map { item ->
             val cat = when (item.category.lowercase()) {
                 "fuel" -> FactCategory.FUEL
                 "medical", "doctor", "hospital" -> FactCategory.MEDICAL
                 "hotel", "stay", "camp", "accommodation" -> FactCategory.ACCOMMODATION
-                "checkpoint", "permits", "checkposts" -> FactCategory.PERMITS
+                "checkpoint", "checkpoints", "permits", "checkposts" -> FactCategory.PERMITS
                 "emergency", "sos" -> FactCategory.EMERGENCY
                 "route", "waypoint" -> FactCategory.ROUTE_WAYPOINT
+                "weather" -> FactCategory.WEATHER_PREP
                 "atm", "services" -> FactCategory.ATM_SERVICES
                 else -> FactCategory.FAQ
             }
@@ -541,7 +565,7 @@ class DeadZoneCore(
                 distanceKm = item.kmFromStart,
                 connectivityZone = SignalClassification.DEAD_ZONE_ESTIMATED,
                 sourceType = if (isVerifiedStation) FactSourceType.OFFICIAL_STATIC else FactSourceType.AI_ROUTE_RESEARCH,
-                sourceLabel = if (isVerifiedStation) "OpenStreetMap Verified" else "AI Route Research",
+                sourceLabel = if (isVerifiedStation) "OpenStreetMap" else "Gemini Cloud · Route research",
                 isVerifiedBooking = false,
                 kind = if (cat == FactCategory.EMERGENCY) Fact.Kind.EMERGENCY else Fact.Kind.PACK,
                 text = "${item.name} (${item.locationHint}): ${item.notes}",

@@ -28,6 +28,10 @@ import com.deadzone.app.ui.components.StatusBadge
 import com.deadzone.app.ui.components.VerbatimCitationCard
 import com.deadzone.app.ui.theme.*
 import com.deadzone.core.DeadZoneCore
+import com.deadzone.core.router.emergencyGuidance
+import com.deadzone.core.service.routeCoordinate
+import com.deadzone.core.router.INDIA_EMERGENCY_SOURCE
+import androidx.compose.ui.text.style.TextOverflow
 import com.deadzone.core.domain.model.AskResult
 import com.deadzone.core.domain.model.ConnectivityState
 import kotlinx.coroutines.launch
@@ -43,13 +47,12 @@ data class UiChatMessage(
 fun AssistantScreen(
     core: DeadZoneCore,
     viewModel: DeadZoneViewModel,
-    tripId: String = viewModel.activeTripId.value,
     onOpenOnMap: () -> Unit = {}
 ) {
     val listState = rememberLazyListState()
 
-    val activeTripId = viewModel.activeTripId.value
-    val facts by core.observeFacts(activeTripId).collectAsState(initial = emptyList())
+    val activeTripId by viewModel.selectedTrip.collectAsState()
+    val facts by remember(core, activeTripId) { core.observeFacts(activeTripId) }.collectAsState(initial = emptyList())
     val activeTripSummary = viewModel.availableTrips.find { it.id == activeTripId }
         ?: viewModel.availableTrips.firstOrNull()
 
@@ -62,24 +65,7 @@ fun AssistantScreen(
         if (t.contains(" to ", ignoreCase = true)) t.substringAfter(" to ").substringBefore(" Traverse").trim() else "Destination"
     }
 
-    val routeHeaderLabel = if (activeTripId == "manali-leh-2026") {
-        "Manali → Leh (473 km)"
-    } else {
-        "$origin → $destination"
-    }
-
-    val stageSubtitle = if (activeTripId == "manali-leh-2026") {
-        val stageIdx = viewModel.currentCheckpointIndex.intValue
-        if (stageIdx in viewModel.checkpoints.indices) {
-            val cp = viewModel.checkpoints[stageIdx]
-            "Stage ${stageIdx + 1}: ${cp.name} (${cp.elevation})"
-        } else {
-            "Stage 2: Keylong → Sarchu (4,290m)"
-        }
-    } else {
-        val stageIdx = viewModel.currentCheckpointIndex.intValue
-        "Stage ${stageIdx + 1}: En Route $origin → $destination"
-    }
+    val routeHeaderLabel = "${origin.substringBefore(",")} → ${destination.substringBefore(",")}"
 
     var inputQuery by remember { mutableStateOf("") }
     val isThinking = viewModel.isThinking.value
@@ -127,35 +113,16 @@ fun AssistantScreen(
             title = {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     Icon(Icons.Default.Emergency, contentDescription = null, tint = RedError)
-                    Text("Emergency Mountain Protocol", color = LightText, fontWeight = FontWeight.Bold, fontSize = 16.sp)
+                    Text("Emergency information", color = LightText, fontWeight = FontWeight.Bold, fontSize = 16.sp)
                 }
             },
             text = {
-                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Text(
-                        text = "Official National & Himalayan Helplines:",
-                        color = SlateText,
-                        fontSize = 12.sp,
-                        fontWeight = FontWeight.SemiBold
-                    )
-                    Surface(
-                        color = Color(0xFF0D1318),
-                        shape = RoundedCornerShape(8.dp),
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Column(modifier = Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                            Text("🚨 National Emergency: 112", color = RedError, fontWeight = FontWeight.Bold, fontSize = 13.sp)
-                            Text("🏔️ HP Disaster Control Room: 1077", color = LightText, fontSize = 12.sp)
-                            Text("👮 Leh Police Control Room: 01982-252018", color = LightText, fontSize = 12.sp)
-                            Text("🏥 Sarchu Army Transit Post: Hyperbaric chamber & O2 (Km 222)", color = EmeraldGreen, fontSize = 12.sp)
-                        }
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(emergencyGuidance(activeTripId), color = LightText)
+                    if (activeTripId == "manali-leh-2026") {
+                        val uriHandler = androidx.compose.ui.platform.LocalUriHandler.current
+                        TextButton(onClick = { uriHandler.openUri(INDIA_EMERGENCY_SOURCE) }) { Text("India Ministry of Home Affairs") }
                     }
-                    Text(
-                        text = "AMS PROTOCOL: If severe altitude sickness or breathlessness develops, immediate descent by 500-1000m is mandatory.",
-                        color = AmberWarning,
-                        fontSize = 11.sp,
-                        lineHeight = 15.sp
-                    )
                 }
             },
             confirmButton = {
@@ -183,59 +150,17 @@ fun AssistantScreen(
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Column(modifier = Modifier.weight(1f)) {
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Text(
-                        text = "Travel AI",
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.Bold,
-                        color = LightText
-                    )
-                    Text(
-                        text = "•",
-                        color = SlateText,
-                        fontSize = 12.sp
-                    )
-                    Text(
-                        text = routeHeaderLabel,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = Color(0xFF38BDF8),
-                        fontWeight = FontWeight.SemiBold
-                    )
-                }
-                Spacer(modifier = Modifier.height(2.dp))
-                Text(
-                    text = stageSubtitle,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = SlateText,
-                    fontSize = 11.sp
-                )
+            Column(modifier = Modifier.weight(1f).padding(end = 8.dp)) {
+                Text("Travel AI", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = LightText)
+                Text(routeHeaderLabel, color = SlateText, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
-
             Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
-                // Live connectivity pill
-                val (connText, connColor, connBg) = when (connectivity) {
-                    ConnectivityState.ONLINE -> Triple("Online", EmeraldGreen, EmeraldBg)
-                    ConnectivityState.WEAK -> Triple("Weak", AmberWarning, AmberBg)
-                    ConnectivityState.OFFLINE -> Triple("Dead Zone", RedError, RedBg)
+                val connectionLabel = when (connectivity) {
+                    ConnectivityState.ONLINE -> "Online"
+                    ConnectivityState.WEAK -> "Weak signal"
+                    ConnectivityState.OFFLINE -> "Offline"
                 }
-                StatusBadge(label = connText, containerColor = connBg, contentColor = connColor)
-
-                // Honest live inference badge
-                if (isNanoAvailable) {
-                    StatusBadge(
-                        label = "Nano · On device",
-                        containerColor = EmeraldBg,
-                        contentColor = EmeraldGreen
-                    )
-                } else {
-                    StatusBadge(
-                        label = "Retrieval Only",
-                        containerColor = Color(0xFF1E3A8A),
-                        contentColor = BluePrimary
-                    )
-                }
-
+                StatusBadge(label = connectionLabel, containerColor = Navy700, contentColor = LightText)
                 // SOS Button
                 FilledIconButton(
                     onClick = { showSosDialog = true },
@@ -252,6 +177,12 @@ fun AssistantScreen(
             }
         }
 
+        Text(
+            "Retrieval Only quotes saved trip facts when Gemini is unavailable.",
+            color = SlateText,
+            style = MaterialTheme.typography.bodySmall,
+            modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp)
+        )
         HorizontalDivider(color = Color(0xFF22313D))
 
         // Messages List or Clean Empty State
@@ -493,22 +424,9 @@ fun AssistantMessageBubble(
     val coroutineScope = rememberCoroutineScope()
     var enqueued by remember { mutableStateOf(false) }
 
-    // Resolve if answer cites or mentions a known waypoint or saved stop
     val citedFact = remember(message, facts) {
         val factId = message.result?.citation?.factId
-        if (factId != null) {
-            facts.find { it.id == factId }
-        } else {
-            val ans = message.text
-            facts.find { fact ->
-                val loc = fact.locationName
-                (fact.title.length >= 4 && ans.contains(fact.title, ignoreCase = true)) ||
-                (loc != null && loc.length >= 4 && ans.contains(loc, ignoreCase = true))
-            } ?: if (ans.contains("fuel", ignoreCase = true) || ans.contains("petrol", ignoreCase = true) || ans.contains("diesel", ignoreCase = true) || ans.contains("pump", ignoreCase = true)) {
-                facts.filter { it.category == com.deadzone.core.domain.model.FactCategory.FUEL }
-                    .minByOrNull { it.distanceKm ?: Double.MAX_VALUE }
-            } else null
-        }
+        facts.firstOrNull { it.id == factId && it.routeCoordinate() != null }
     }
 
     Row(

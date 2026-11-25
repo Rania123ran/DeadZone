@@ -204,6 +204,14 @@ class CoreLogicTest {
     }
 
     @Test
+    fun questionRouter_doesNotUseIndiaNumbersForAnUnverifiedDestination() {
+        val decision = QuestionRouter.route("Emergency helpline", "another-trip", sampleFacts, 0L)
+        val result = (decision as RouterDecision.StaticEmergency).result
+        assertTrue(result.answer.orEmpty().contains("No verified emergency number"))
+        assertFalse(result.answer.orEmpty().contains("112"))
+    }
+
+    @Test
     fun questionRouter_routesEmergencyKeywordsToStaticCard() {
         val decision = QuestionRouter.route("What is the emergency helpline number?", tripId, sampleFacts, 0L)
 
@@ -214,7 +222,7 @@ class CoreLogicTest {
         assertTrue(result.answer?.contains("112") == true || result.answer?.contains("1077") == true)
         assertTrue(
             "Emergency response must contain regional disclaimer",
-            result.answer?.contains("Regional control-room numbers vary by district — verify locally. Last verified: Nov 2026") == true
+            result.answer?.contains("Confirm any regional contacts with local authorities.") == true
         )
     }
 

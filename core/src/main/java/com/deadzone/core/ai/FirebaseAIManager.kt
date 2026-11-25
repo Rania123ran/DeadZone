@@ -10,6 +10,8 @@ import com.deadzone.core.domain.model.AskResult
 import com.deadzone.core.domain.model.Fact
 import com.deadzone.core.retrieval.BM25Retriever
 import com.google.firebase.Firebase
+import com.google.firebase.FirebaseApp
+import kotlinx.coroutines.CancellationException
 import com.google.firebase.ai.*
 import com.google.firebase.ai.type.*
 import kotlinx.coroutines.delay
@@ -26,6 +28,8 @@ class FirebaseAIManager(
     private val context: Context,
     private val config: AppConfig = AppConfig()
 ) : InferenceEngine {
+
+    fun isConfigured(): Boolean = FirebaseApp.getApps(context).any { it.name == FirebaseApp.DEFAULT_APP_NAME }
 
     /**
      * Initializes the QA Model:
@@ -166,7 +170,9 @@ class FirebaseAIManager(
         isRetry: Boolean
     ): ModelOutput {
         val prompt = QAPromptBuilder.buildPrompt(question, facts, isRetry)
-        val model = createQAModel(InferenceMode.PREFER_ON_DEVICE)
+        if (!isConfigured()) {
+            return extractDeterministicAnswer(question, facts)
+        }
 
         var attempt = 0
 
@@ -174,7 +180,7 @@ class FirebaseAIManager(
             try {
                 // Strict 3-second timeout for on-device inference attempt
                 val response = withTimeoutOrNull(3000L) {
-                    model.generateContent(prompt)
+                    createQAModel(InferenceMode.PREFER_ON_DEVICE).generateContent(prompt)
                 }
 
                 if (response != null) {
@@ -182,7 +188,7 @@ class FirebaseAIManager(
                     val source = when (response.inferenceSource) {
                         InferenceSource.ON_DEVICE -> AskResult.Path.ON_DEVICE
                         InferenceSource.IN_CLOUD -> AskResult.Path.CLOUD
-                        else -> AskResult.Path.CLOUD
+                        else -> return extractDeterministicAnswer(question, facts)
                     }
                     val modelName = when (source) {
                         AskResult.Path.ON_DEVICE -> "Nano · On device"
@@ -197,6 +203,8 @@ class FirebaseAIManager(
                     Log.w(TAG, "On-device inference attempt exceeded 3s timeout. Falling back to Cloud / Grounded extraction.")
                     break
                 }
+            } catch (cancelled: CancellationException) {
+                throw cancelled
             } catch (e: Exception) {
                 val errorMsg = e.message.orEmpty()
                 val isBusy = errorMsg.contains("BUSY", ignoreCase = true) || errorMsg.contains("busy", ignoreCase = true)
@@ -236,6 +244,8 @@ class FirebaseAIManager(
                     modelName = "Cloud · ${config.cloudModelName}"
                 )
             }
+        } catch (cancelled: CancellationException) {
+            throw cancelled
         } catch (e: Exception) {
             Log.w(TAG, "Primary cloud fallback (${config.cloudModelName}) failed: ${e.message}. Trying ${config.fallbackCloudModelName}...")
             try {
@@ -252,6 +262,8 @@ class FirebaseAIManager(
                         modelName = "Cloud · ${config.fallbackCloudModelName}"
                     )
                 }
+            } catch (cancelled: CancellationException) {
+                throw cancelled
             } catch (fallbackEx: Exception) {
                 Log.w(TAG, "Secondary cloud model (${config.fallbackCloudModelName}) failed: ${fallbackEx.message}")
             }

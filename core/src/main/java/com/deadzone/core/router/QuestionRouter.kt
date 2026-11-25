@@ -14,6 +14,15 @@ sealed interface RouterDecision {
     data class ProceedToModel(val retrieved: List<ScoredFact>) : RouterDecision
 }
 
+const val INDIA_EMERGENCY_SOURCE = "https://www.mha.gov.in/emergency-response-support-system-erss"
+
+fun emergencyGuidance(tripId: String): String =
+    if (tripId == "manali-leh-2026") {
+        "India emergency services: 112. Confirm any regional contacts with local authorities."
+    } else {
+        "No verified emergency number is available for this destination. Use the emergency call screen or a locally verified number."
+    }
+
 object QuestionRouter {
 
     private val EMERGENCY_REGEX = Regex(
@@ -36,25 +45,14 @@ object QuestionRouter {
 
         // 1. Emergency intent -> Static Card (Hard Rule 8: verified official contacts only)
         if (EMERGENCY_REGEX.containsMatchIn(qTrim)) {
-            val emergencyFact = allFacts.find { it.kind == Fact.Kind.EMERGENCY }
-                ?: allFacts.find { it.title.contains("Emergency", ignoreCase = true) || it.text.contains("112", ignoreCase = true) }
-
-            val latency = System.currentTimeMillis() - startTimeMs
-            val answerText = (emergencyFact?.text
-                ?: "Official National Emergency Helpline: 112. Himachal Disaster Management Authority: 1077.") +
-                "\n\nRegional control-room numbers vary by district — verify locally. Last verified: Nov 2026"
-
+            val guidance = emergencyGuidance(tripId)
             return RouterDecision.StaticEmergency(
                 AskResult(
                     status = AskResult.Status.ANSWERED,
-                    answer = answerText,
-                    citation = emergencyFact?.let {
-                        AskResult.Citation(it.id, it.text.take(150))
-                    },
+                    answer = guidance,
                     path = AskResult.Path.STATIC,
-                    latencyMs = latency,
-                    modelName = "Static Emergency Protocol",
-                    guardPassed = true
+                    latencyMs = System.currentTimeMillis() - startTimeMs,
+                    modelName = "Emergency information"
                 )
             )
         }

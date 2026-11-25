@@ -13,6 +13,11 @@ import com.deadzone.core.DeadZoneCore
 import com.deadzone.core.domain.model.AskResult
 import com.deadzone.core.domain.model.ConnectivityState
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.async
+import com.deadzone.core.service.RoutePlace
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.asStateFlow
 
 data class ExpeditionCheckpoint(
     val id: String,
@@ -42,7 +47,8 @@ data class TripSummary(
 class DeadZoneViewModel(application: Application) : AndroidViewModel(application) {
     private val prefs: SharedPreferences = application.getSharedPreferences("deadzone_copilot_prefs", Context.MODE_PRIVATE)
 
-    val activeTripId = mutableStateOf(prefs.getString("active_trip_id", "manali-leh-2026") ?: "manali-leh-2026")
+    private val _selectedTrip = MutableStateFlow(prefs.getString("active_trip_id", "manali-leh-2026") ?: "manali-leh-2026")
+    val selectedTrip = _selectedTrip.asStateFlow()
     val targetMapLocation = mutableStateOf<MapTargetLocation?>(null)
 
     fun navigateToMapLocation(lat: Double?, lng: Double?, title: String, factId: String?) {
@@ -81,7 +87,7 @@ class DeadZoneViewModel(application: Application) : AndroidViewModel(application
                             )
                         )
                     }
-                    if (availableTrips.none { it.id == activeTripId.value }) {
+                    if (availableTrips.none { it.id == selectedTrip.value }) {
                         val fallbackId = availableTrips.first().id
                         selectTrip(fallbackId)
                     }
@@ -223,8 +229,17 @@ class DeadZoneViewModel(application: Application) : AndroidViewModel(application
         return newId
     }
 
+    fun saveRouteStops(core: DeadZoneCore, tripId: String, stops: List<RoutePlace>) = viewModelScope.async {
+        core.routes.saveStops(tripId, stops)
+    }
+
     fun selectTrip(id: String) {
-        activeTripId.value = id
+        if (id == selectedTrip.value) return
+        if (availableTrips.none { it.id == id }) return
+        currentCheckpointIndex.intValue = 0
+        clearTargetMapLocation()
+        messages.clear()
+        _selectedTrip.value = id
         prefs.edit().putString("active_trip_id", id).apply()
     }
 
@@ -232,12 +247,14 @@ class DeadZoneViewModel(application: Application) : AndroidViewModel(application
         val q = query.trim()
         if (q.isEmpty() || isThinking.value) return
 
+        val questionTripId = selectedTrip.value
         messages.add(UiChatMessage(isUser = true, text = q))
         isThinking.value = true
 
         viewModelScope.launch {
             try {
-                val askResult = core.ask(q, activeTripId.value)
+                val askResult = core.ask(q, questionTripId)
+                if (selectedTrip.value != questionTripId) return@launch
                 val responseText = when (askResult.status) {
                     AskResult.Status.ANSWERED -> askResult.answer ?: "Answer verified against offline documents."
                     AskResult.Status.REQUIRES_LIVE_CHECK -> askResult.answer ?: "I have saved route and checkpoint info, but I cannot verify live road/weather conditions without internet. Connect to a network to check the latest status."
@@ -247,6 +264,8 @@ class DeadZoneViewModel(application: Application) : AndroidViewModel(application
                 }
                 messages.add(UiChatMessage(isUser = false, text = responseText, result = askResult))
             } catch (t: Throwable) {
+                if (t is CancellationException) throw t
+                if (selectedTrip.value != questionTripId) return@launch
                 messages.add(
                     UiChatMessage(
                         isUser = false,

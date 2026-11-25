@@ -64,16 +64,16 @@ fun InferenceSourceChip(
     modifier: Modifier = Modifier
 ) {
     val label = when (path) {
-        AskResult.Path.ON_DEVICE -> "⚡ ${modelName ?: "Nano · On device"} (${latencyMs}ms)"
-        AskResult.Path.CLOUD -> "☁️ ${modelName ?: "Cloud · gemini-3.8-flash"} (${latencyMs}ms)"
+        AskResult.Path.ON_DEVICE -> "Gemini Nano (${latencyMs}ms)"
+        AskResult.Path.CLOUD -> "Gemini Cloud (${latencyMs}ms)"
         AskResult.Path.STATIC -> "🛡️ ${modelName ?: "Static · Emergency protocol"} (${latencyMs}ms)"
         AskResult.Path.QUEUED -> "⚡ ${modelName ?: "Queued · Offline reconnect"} (${latencyMs}ms)"
-        AskResult.Path.RETRIEVAL_ONLY -> "🔍 ${modelName ?: "Retrieval only · Local facts"} (${latencyMs}ms)"
+        AskResult.Path.RETRIEVAL_ONLY -> "Local Facts · Retrieval Only (${latencyMs}ms)"
     }
 
     val (containerColor, contentColor) = when (path) {
         AskResult.Path.ON_DEVICE -> Pair(EmeraldBg, EmeraldGreen)
-        AskResult.Path.CLOUD -> Pair(Color(0xFF1E3A8A), BluePrimary)
+        AskResult.Path.CLOUD -> Pair(Navy700, BluePrimary)
         AskResult.Path.STATIC -> Pair(AmberBg, AmberWarning)
         AskResult.Path.QUEUED -> Pair(AmberBg, AmberWarning)
         AskResult.Path.RETRIEVAL_ONLY -> Pair(Navy700, SlateText)

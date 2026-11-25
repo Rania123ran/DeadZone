@@ -47,7 +47,10 @@ class MainActivity : ComponentActivity() {
                     deadZoneViewModel.initTripsSync(core)
                 }
 
+                var openCreateTrip by remember { mutableStateOf(false) }
+                val selectedTripId by deadZoneViewModel.selectedTrip.collectAsState()
                 var selectedTab by remember { mutableStateOf(AppTab.HOME) }
+                var fullscreenRoute by remember { mutableStateOf(false) }
                 var activeScreen by remember { mutableStateOf(ActiveScreen.TABS) }
 
                 when (activeScreen) {
@@ -55,6 +58,7 @@ class MainActivity : ComponentActivity() {
                         BackHandler { activeScreen = ActiveScreen.TABS }
                         OfflineScreen(
                             core = core,
+                            tripId = selectedTripId,
                             onNavigateBack = { activeScreen = ActiveScreen.TABS }
                         )
                     }
@@ -72,7 +76,7 @@ class MainActivity : ComponentActivity() {
                             modifier = Modifier.fillMaxSize(),
                             containerColor = Color(0xFF0D1318),
                             bottomBar = {
-                                NavigationBar(
+                                if (selectedTab != AppTab.ROUTE || !fullscreenRoute) NavigationBar(
                                     containerColor = Color(0xFF121B22),
                                     contentColor = SlateText
                                 ) {
@@ -113,6 +117,10 @@ class MainActivity : ComponentActivity() {
                                         onNavigateToAssistant = { selectedTab = AppTab.TRAVEL_AI },
                                         onNavigateToRoute = { selectedTab = AppTab.ROUTE },
                                         onNavigateToTrips = { selectedTab = AppTab.TRAVEL_PACK },
+                                        onCreateTrip = {
+                                            openCreateTrip = true
+                                            selectedTab = AppTab.TRAVEL_PACK
+                                        },
                                         onNavigateToOffline = { activeScreen = ActiveScreen.OFFLINE_CENTER },
                                         onNavigateToSettings = { activeScreen = ActiveScreen.SETTINGS_DIAGNOSTICS }
                                     )
@@ -120,6 +128,8 @@ class MainActivity : ComponentActivity() {
                                         core = core,
                                         viewModel = deadZoneViewModel,
                                         onNavigateToPack = { selectedTab = AppTab.TRAVEL_PACK },
+                                        fullscreen = fullscreenRoute,
+                                        onFullscreenChange = { fullscreenRoute = it },
                                         onAskAi = { prompt ->
                                             deadZoneViewModel.sendQuestion(prompt, core)
                                             selectedTab = AppTab.TRAVEL_AI
@@ -132,6 +142,8 @@ class MainActivity : ComponentActivity() {
                                     )
                                     AppTab.TRAVEL_PACK -> TripsScreen(
                                         core = core,
+                                        createTripRequested = openCreateTrip,
+                                        onCreateTripRequestHandled = { openCreateTrip = false },
                                         viewModel = deadZoneViewModel
                                     )
                                 }
