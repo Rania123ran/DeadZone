@@ -72,11 +72,44 @@ DeadZone Co-Pilot deeply integrates the official **Firebase AI Logic** SDK acros
 
 ---
 
-## 📁 Repository Structure
+## 🚀 Repository Structure & Quick Start
+
+DeadZone Co-Pilot is built with a dual-architecture strategy for the hackathon, offering both a cross-platform React Native hybrid app and a native Kotlin implementation.
+
+- **`react-native-app/` (Active Branch)** — Primary Cross-Platform Hybrid AI Co-Pilot App (React Native + Offline Topo Map + Firebase AI Logic / On-Device Vault).
+- **`kotlin-android-final` branch** — Native Android Jetpack Compose implementation.
+
+### ▶️ Running the React Native App
+Ensure you have Node.js and the React Native CLI environment set up for Android development.
+
+1. **Install dependencies**:
+   ```bash
+   cd react-native-app
+   npm install
+   ```
+2. **Start the Metro Bundler**:
+   ```bash
+   npm start
+   ```
+3. **Run on Android Emulator or Wireless ADB**:
+   *(In a new terminal window)*
+   ```bash
+   cd react-native-app
+   adb reverse tcp:8081 tcp:8081
+   npx react-native run-android
+   ```
+
+### 📁 Directory Tree
 
 ```
 .
+├── react-native-app/                   # REACT NATIVE HYBRID APPLICATION
+│   ├── src/                            # TypeScript source (Screens, Components, Services)
+│   ├── App.tsx                         # Entry point
+│   ├── android/                        # Android build artifacts
+│   └── package.json                    # NPM dependencies
 ├── app/                                # ANDROID APPLICATION MODULE
+
 │   ├── src/main/java/com/deadzone/app/
 │   │   ├── DeadZoneApp.kt              # Application class (App Check & Core singleton)
 │   │   ├── MainActivity.kt             # Jetpack Compose Edge-to-Edge entry point
