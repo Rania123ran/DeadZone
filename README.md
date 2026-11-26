@@ -6,9 +6,9 @@
 [![Gemini Nano](https://img.shields.io/badge/On--Device_AI-Gemini_Nano_4-purple.svg)]()
 [![Hackathon](https://img.shields.io/badge/Hackathon-%23BuildHybridAI_2026-orange.svg)]()
 
-> **Offline-First Hybrid Travel Companion for Android** built with **Firebase AI Logic** (`firebase-ai-ondevice` Gemini Nano 4 via Google AICore + Cloud Gemini `gemini-2.5-flash` with `gemini-2.5-flash-lite` fallback).
+> **Offline-First Hybrid Travel Companion for Android** built with **Firebase AI Logic** (`firebase-ai-ondevice` Gemini Nano 4 via Google AICore + Cloud Gemini `gemini-3.8-flash` with `gemini-3.8-flash-lite` fallback).
 
-Designed for remote mountain dead zones, national parks, and highway journeys (such as the 474 km **Manali → Leh Highway** crossing Atal Tunnel, Baralacha La, and Tanglang La), DeadZone Co-Pilot allows travelers to prepare pre-flight packs online, travel completely offline with strict verbatim hallucination guards, and automatically batch-sync pending questions via WorkManager upon signal restoration.
+Designed for remote mountain dead zones, national parks, and highway journeys (such as the 474 km **Manali → Leh Highway** crossing Atal Tunnel, Baralacha La, and Tanglang La), DeadZone Co-Pilot allows travelers to prepare pre-flight packs online, travel completely offline with strict verbatim hallucination guards, query via speech or text, and automatically batch-sync pending questions via WorkManager upon signal restoration.
 
 ---
 
@@ -36,7 +36,7 @@ flowchart TD
 
     subgraph ReconnectAutoSync ["3. Reconnect & Auto-Sync (Signal Restored)"]
         O["ConnectivityMonitor (Active 2x RTT Probe)"] -->|Transition to ONLINE| P["WorkManager Auto-Trigger (NetworkType.CONNECTED)"]
-        P --> Q["BatchFlushWorker: ONE Batched Cloud Request (gemini-2.5-flash + Maps Grounding)"]
+        P --> Q["BatchFlushWorker: ONE Batched Cloud Request (gemini-3.8-flash + Maps Grounding)"]
         Q --> R["Room Queue Updated from QUEUED to ANSWERED with Verbatim Quotes"]
         R --> S["Live UI Flow Update in Offline Center & Home Dashboard"]
     end
@@ -54,9 +54,9 @@ DeadZone Co-Pilot deeply integrates the official **Firebase AI Logic** SDK acros
 2. **Hybrid & On-Device Model Factory (`FirebaseAIManager.kt`)**:
    - `Firebase.ai(backend = GenerativeBackend.googleAI(), useLimitedUseAppCheckTokens = true)` initializes the AI Logic client.
    - `createQAModel(forcedMode = InferenceMode.PREFER_ON_DEVICE)` requests on-device **Gemini Nano** (`PREVIEW_FAST`) when running on supported devices (Samsung Galaxy S24 / Pixel 8+ with Google AICore).
-   - Falls back gracefully to **Cloud Gemini** (`gemini-2.5-flash` primary, `gemini-2.5-flash-lite` secondary) or deterministic local BM25 extraction without hanging.
+   - Falls back gracefully to **Cloud Gemini** (`gemini-3.8-flash` primary, `gemini-3.8-flash-lite` secondary) or deterministic local BM25 extraction without hanging.
 3. **Grounded Cloud Research (`PackBuilder.kt`)**:
-   - `createGroundedCloudModel(useMaps = true, modelName = "gemini-2.5-flash")` equips Cloud Gemini with Google Maps and Google Search grounding tools to discover verified emergency clinics, permits, and fuel stations along any custom route corridor.
+   - `createGroundedCloudModel(useMaps = true, modelName = "gemini-3.8-flash")` equips Cloud Gemini with Google Maps and Google Search grounding tools to discover verified emergency clinics, permits, and fuel stations along any custom route corridor.
 4. **Offline Reconnect Batch Processing (`BatchFlushWorker.kt`)**:
    - Background WorkManager job automatically flushes queued questions using a single structured Gemini call when connectivity returns.
 
@@ -66,7 +66,7 @@ DeadZone Co-Pilot deeply integrates the official **Firebase AI Logic** SDK acros
 
 - **Target Device**: Samsung Galaxy S24 FE / Pixel 8+ running Android 14+ (API 34+ / API 37 supported).
 - **On-Device Engine**: Google AICore (`com.google.android.aicore`) powering **Gemini Nano 4** via `FirebaseAIOnDevice` (`PREVIEW_FAST`).
-- **Cloud Models**: Supported production models (`gemini-2.5-flash`, `gemini-2.5-flash-lite`) configured with Google Search and Google Maps grounding tools.
+- **Cloud Models**: Supported production models (`gemini-3.8-flash`, `gemini-3.8-flash-lite`) configured with Google Search and Google Maps grounding tools.
 - **Replay Protection**: Firebase App Check enforced with `DebugAppCheckProviderFactory`.
 - **Interactive Hardware Test Harness**: An interactive 5-step test suite (`DebugActivity`) is integrated directly into the app (Settings &rarr; Launch Hardware Diagnostics) to test AICore status, stream model download progress, warm up inference, and verify raw pipeline outputs.
 

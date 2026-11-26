@@ -65,7 +65,7 @@ fun InferenceSourceChip(
 ) {
     val label = when (path) {
         AskResult.Path.ON_DEVICE -> "⚡ ${modelName ?: "Gemini Nano · On device"} (${latencyMs}ms)"
-        AskResult.Path.CLOUD -> "☁️ ${modelName ?: "Cloud · gemini-2.5-flash"} (${latencyMs}ms)"
+        AskResult.Path.CLOUD -> "☁️ ${modelName ?: "Cloud · gemini-3.8-flash"} (${latencyMs}ms)"
         AskResult.Path.STATIC -> "🛡️ ${modelName ?: "Static · Emergency protocol"} (${latencyMs}ms)"
         AskResult.Path.QUEUED -> "⚡ ${modelName ?: "Queued · Offline reconnect"} (${latencyMs}ms)"
         AskResult.Path.RETRIEVAL_ONLY -> "🔍 ${modelName ?: "Offline Hybrid · Local BM25 + VerbatimGuard"} (${latencyMs}ms)"

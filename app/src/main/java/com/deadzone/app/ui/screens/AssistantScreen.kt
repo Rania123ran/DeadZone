@@ -17,6 +17,14 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import android.app.Activity
+import android.content.ActivityNotFoundException
+import android.content.Intent
+import android.speech.RecognizerIntent
+import android.widget.Toast
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -69,6 +77,32 @@ fun AssistantScreen(
 
     var inputQuery by remember { mutableStateOf("") }
     val isThinking = viewModel.isThinking.value
+
+    val context = LocalContext.current
+    val speechLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.StartActivityForResult()
+    ) { result ->
+        if (result.resultCode == Activity.RESULT_OK) {
+            val spokenText = result.data?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)?.firstOrNull()
+            if (!spokenText.isNullOrBlank()) {
+                inputQuery = spokenText
+            }
+        }
+    }
+
+    fun launchVoiceInput() {
+        try {
+            val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
+                putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+                putExtra(RecognizerIntent.EXTRA_PROMPT, "Ask DeadZone Co-Pilot...")
+            }
+            speechLauncher.launch(intent)
+        } catch (_: ActivityNotFoundException) {
+            Toast.makeText(context, "Voice recognition unavailable offline on this device. Please type your question.", Toast.LENGTH_SHORT).show()
+        } catch (t: Throwable) {
+            Toast.makeText(context, "Voice input error: ${t.localizedMessage ?: "Unavailable"}", Toast.LENGTH_SHORT).show()
+        }
+    }
 
     var onDeviceStatus by remember { mutableStateOf<String?>("CHECKING") }
     var showSosDialog by remember { mutableStateOf(false) }
@@ -375,7 +409,26 @@ fun AssistantScreen(
                 maxLines = 3
             )
 
-            Spacer(modifier = Modifier.width(8.dp))
+            Spacer(modifier = Modifier.width(6.dp))
+
+            IconButton(
+                onClick = { launchVoiceInput() },
+                enabled = !isThinking,
+                colors = IconButtonDefaults.iconButtonColors(
+                    containerColor = Color(0xFF161F26),
+                    disabledContainerColor = Color(0xFF10161C)
+                ),
+                modifier = Modifier.size(44.dp)
+            ) {
+                Icon(
+                    imageVector = Icons.Default.Mic,
+                    contentDescription = "Voice Input",
+                    tint = if (!isThinking) BluePrimary else SlateText,
+                    modifier = Modifier.size(20.dp)
+                )
+            }
+
+            Spacer(modifier = Modifier.width(6.dp))
 
             IconButton(
                 onClick = { submitQuery(inputQuery) },
@@ -383,7 +436,8 @@ fun AssistantScreen(
                 colors = IconButtonDefaults.iconButtonColors(
                     containerColor = BluePrimary,
                     disabledContainerColor = Color(0xFF161F26)
-                )
+                ),
+                modifier = Modifier.size(44.dp)
             ) {
                 Icon(
                     imageVector = Icons.AutoMirrored.Filled.Send,

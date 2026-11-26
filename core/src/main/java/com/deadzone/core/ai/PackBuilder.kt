@@ -76,14 +76,14 @@ Respond in exact JSON format:
 
         val response = withTimeoutOrNull(25_000) {
             try {
-                aiManager.createGroundedCloudModel(useMaps = true, modelName = "gemini-2.5-flash")
+                aiManager.createGroundedCloudModel(useMaps = true, modelName = "gemini-3.8-flash")
                     .generateContent(prompt)
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (primary: Exception) {
                 Log.w(TAG, "Primary pack model unavailable", primary)
                 try {
-                    aiManager.createGroundedCloudModel(useMaps = true, modelName = "gemini-2.5-flash-lite")
+                    aiManager.createGroundedCloudModel(useMaps = true, modelName = "gemini-3.8-flash-lite")
                         .generateContent(prompt)
                 } catch (cancelled: CancellationException) {
                     throw cancelled

@@ -23,6 +23,8 @@
 - [x] **Room Fact Ingestion**: Real corridor stations are automatically converted to `FactEntity` (`FactCategory.FUEL`, `sourceLabel = "OpenStreetMap Verified"`), purging generic placeholder text.
 
 ### 4. Grounded Travel AI & VerbatimGuard (`AssistantScreen.kt` & `:core`)
+- [x] **Upgraded Cloud Model Engine**: Updated to production model `gemini-3.8-flash` (with `gemini-3.8-flash-lite` fallback) for pre-flight AI packs and cloud Q&A.
+- [x] **Voice Input (Speech-to-Text)**: Added microphone voice input button using `RecognizerIntent.ACTION_RECOGNIZE_SPEECH` with graceful offline fallback.
 - [x] **Deterministic Question Routing**: Instant routing for emergency contacts (112, 1077) and live road/weather condition offline gating (`REQUIRES_LIVE_CHECK`).
 - [x] **Multi-Turn BM25 Token Matching**: High-recall travel synonym expansion (fuel $\leftrightarrow$ petrol $\leftrightarrow$ diesel $\leftrightarrow$ pump, accommodation $\leftrightarrow$ hotel $\leftrightarrow$ camp).
 - [x] **VerbatimGuard Verification**: Zero-hallucination verification guaranteeing answers cite exact quotes from stored local facts or safely refuse.
