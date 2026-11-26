@@ -31,7 +31,11 @@ class FirebaseAIManager(
     val config: AppConfig = AppConfig()
 ) : InferenceEngine {
 
-    fun isConfigured(): Boolean = true
+    fun isConfigured(): Boolean = try {
+        com.google.firebase.FirebaseApp.getApps(context).isNotEmpty()
+    } catch (_: Exception) {
+        true
+    }
 
     /**
      * Primary Q&A Model: Prefers Gemini Nano on-device, falls back to Cloud Gemini

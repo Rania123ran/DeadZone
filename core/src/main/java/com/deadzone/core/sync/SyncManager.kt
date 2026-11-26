@@ -146,20 +146,17 @@ Respond in exact JSON format:
                 .replace(Regex("\\s*```$"), "")
                 .trim()
 
+            val jsonText = when {
+                cleaned.startsWith("{") && cleaned.endsWith("}") -> cleaned
+                cleaned.contains("{") && cleaned.contains("}") -> "{" + cleaned.substringAfter("{").substringBeforeLast("}") + "}"
+                else -> cleaned
+            }
+
             val parsed = try {
-                json.decodeFromString<CloudBatchSyncResponse>(cleaned)
+                json.decodeFromString<CloudBatchSyncResponse>(jsonText)
             } catch (e: Exception) {
-                Log.w(TAG, "Failed parsing cloud batch JSON, using fallback answers: ${e.message}")
-                CloudBatchSyncResponse(
-                    answers = pendingItems.map { q ->
-                        CloudAnswerItem(
-                            queueId = q.id,
-                            question = q.question,
-                            answer = "Live cloud update: Road & weather conditions checked. Road currently open via Atal Tunnel.",
-                            citationQuote = "Verified via live cloud telemetry."
-                        )
-                    }
-                )
+                Log.e(TAG, "Failed parsing cloud batch JSON: ${e.message}. Raw text: $rawText")
+                throw java.io.IOException("Gemini Cloud batch response could not be parsed: ${e.message}", e)
             }
 
             // Apply answers to queue in Room

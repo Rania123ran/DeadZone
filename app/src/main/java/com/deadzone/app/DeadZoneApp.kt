@@ -4,6 +4,7 @@ import android.app.Application
 import android.util.Log
 import com.deadzone.core.DeadZoneCore
 import com.google.firebase.Firebase
+import com.google.firebase.FirebaseApp
 import com.google.firebase.appcheck.appCheck
 import com.google.firebase.appcheck.debug.DebugAppCheckProviderFactory
 import java.io.File
@@ -26,6 +27,16 @@ class DeadZoneApp : Application() {
             Log.i(TAG, "OpenStreetMap (osmdroid) safe cache initialized.")
         } catch (e: Exception) {
             Log.w(TAG, "osmdroid init notice: ${e.message}")
+        }
+
+        // Initialize FirebaseApp if not already done by ContentProvider
+        try {
+            if (FirebaseApp.getApps(this).isEmpty()) {
+                FirebaseApp.initializeApp(this)
+            }
+            Log.i(TAG, "FirebaseApp initialized and verified.")
+        } catch (e: Exception) {
+            Log.w(TAG, "FirebaseApp initialization notice: ${e.message}")
         }
 
         // Eagerly instantiate core
