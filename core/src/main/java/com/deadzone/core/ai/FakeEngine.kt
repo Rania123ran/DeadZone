@@ -23,7 +23,8 @@ class FakeEngine(val config: FakeEngineConfig = FakeEngineConfig()) : InferenceE
     override suspend fun generateQA(
         question: String,
         facts: List<Fact>,
-        isRetry: Boolean
+        isRetry: Boolean,
+        tripContext: com.deadzone.core.domain.engine.TripContext?
     ): ModelOutput {
         val source = config.simulatedPath
 

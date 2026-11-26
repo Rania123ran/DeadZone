@@ -7,8 +7,10 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
@@ -299,7 +301,10 @@ fun TripsScreen(
             onDismissRequest = { showAddFactDialog = false },
             title = { Text("Add Trip Fact / Note", color = LightText, fontWeight = FontWeight.Bold) },
             text = {
-                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Column(
+                    modifier = Modifier.fillMaxWidth().verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
                     OutlinedTextField(
                         value = newTitle,
                         onValueChange = { newTitle = it },
@@ -399,7 +404,22 @@ fun TripsScreen(
                 }
             },
             text = {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                var modeDropdownExpanded by remember { mutableStateOf(false) }
+                val travelModes = listOf(
+                    "Car / SUV",
+                    "Motorcycle / Bike",
+                    "Bus / Public Transit",
+                    "Expedition 4x4",
+                    "Bicycle / Cycling",
+                    "Walking / Trekking"
+                )
+
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
                     Text(
                         text = "Fill 5 quick inputs to initialize expedition and build an offline route pack:",
                         color = SlateText,
@@ -457,22 +477,44 @@ fun TripsScreen(
                         singleLine = true
                     )
 
-                    OutlinedTextField(
-                        value = tripTravelMode,
-                        onValueChange = { tripTravelMode = it },
-                        label = { Text("4. Travel Mode / Vehicle") },
-                        placeholder = { Text("e.g. Royal Enfield Himalayan 450 / SUV", color = SlateText, fontSize = 12.sp) },
-                        colors = OutlinedTextFieldDefaults.colors(
-                            focusedTextColor = LightText,
-                            unfocusedTextColor = LightText,
-                            focusedBorderColor = BluePrimary,
-                            unfocusedBorderColor = Color(0xFF22313D),
-                            focusedContainerColor = Color(0xFF0D1318),
-                            unfocusedContainerColor = Color(0xFF0D1318)
-                        ),
-                        modifier = Modifier.fillMaxWidth(),
-                        singleLine = true
-                    )
+                    Box(modifier = Modifier.fillMaxWidth()) {
+                        OutlinedTextField(
+                            value = tripTravelMode,
+                            onValueChange = { tripTravelMode = it },
+                            label = { Text("4. Travel Mode / Vehicle") },
+                            placeholder = { Text("e.g. Car / SUV or Royal Enfield 450", color = SlateText, fontSize = 12.sp) },
+                            trailingIcon = {
+                                IconButton(onClick = { modeDropdownExpanded = true }) {
+                                    Icon(Icons.Default.ArrowDropDown, contentDescription = "Select Mode", tint = SlateText)
+                                }
+                            },
+                            colors = OutlinedTextFieldDefaults.colors(
+                                focusedTextColor = LightText,
+                                unfocusedTextColor = LightText,
+                                focusedBorderColor = BluePrimary,
+                                unfocusedBorderColor = Color(0xFF22313D),
+                                focusedContainerColor = Color(0xFF0D1318),
+                                unfocusedContainerColor = Color(0xFF0D1318)
+                            ),
+                            modifier = Modifier.fillMaxWidth(),
+                            singleLine = true
+                        )
+
+                        DropdownMenu(
+                            expanded = modeDropdownExpanded,
+                            onDismissRequest = { modeDropdownExpanded = false }
+                        ) {
+                            travelModes.forEach { mode ->
+                                DropdownMenuItem(
+                                    text = { Text(mode) },
+                                    onClick = {
+                                        tripTravelMode = mode
+                                        modeDropdownExpanded = false
+                                    }
+                                )
+                            }
+                        }
+                    }
 
                     Text("5. Preferences (Multi-Select):", color = SlateText, fontSize = 12.sp)
                     LazyRow(
@@ -637,7 +679,31 @@ fun TripsScreen(
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Text("Active Expedition:", color = SlateText, fontSize = 12.sp)
+                    var tripDropdownExpanded by remember { mutableStateOf(false) }
+
+                    Box {
+                        TextButton(onClick = { tripDropdownExpanded = true }) {
+                            Text("Active Expedition:", color = SlateText, fontSize = 12.sp)
+                            Spacer(Modifier.width(4.dp))
+                            Icon(Icons.Default.ArrowDropDown, contentDescription = "Select Trip", tint = SlateText, modifier = Modifier.size(18.dp))
+                        }
+
+                        DropdownMenu(
+                            expanded = tripDropdownExpanded,
+                            onDismissRequest = { tripDropdownExpanded = false }
+                        ) {
+                            viewModel.availableTrips.forEach { option ->
+                                DropdownMenuItem(
+                                    text = { Text(option.title) },
+                                    onClick = {
+                                        viewModel.selectTrip(option.id)
+                                        tripDropdownExpanded = false
+                                    }
+                                )
+                            }
+                        }
+                    }
+
                     TextButton(onClick = { showNewTripDialog = true }) {
                         Icon(Icons.Default.AddCircleOutline, contentDescription = null, modifier = Modifier.size(16.dp), tint = BluePrimary)
                         Spacer(modifier = Modifier.width(4.dp))

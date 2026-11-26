@@ -7,6 +7,7 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
@@ -14,6 +15,9 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.deadzone.app.ui.DeadZoneViewModel
 import com.deadzone.app.ui.screens.*
@@ -74,11 +78,12 @@ class MainActivity : ComponentActivity() {
                     ActiveScreen.TABS -> {
                         Scaffold(
                             modifier = Modifier.fillMaxSize(),
-                            containerColor = Color(0xFF0D1318),
+                            containerColor = Navy900,
                             bottomBar = {
                                 if (selectedTab != AppTab.ROUTE || !fullscreenRoute) NavigationBar(
-                                    containerColor = Color(0xFF121B22),
-                                    contentColor = SlateText
+                                    containerColor = Color(0xFF0B1320),
+                                    contentColor = SlateText,
+                                    tonalElevation = 6.dp
                                 ) {
                                     AppTab.entries.forEach { tab ->
                                         val selected = selectedTab == tab
@@ -88,14 +93,21 @@ class MainActivity : ComponentActivity() {
                                             icon = {
                                                 Icon(
                                                     imageVector = tab.icon,
-                                                    contentDescription = tab.title
+                                                    contentDescription = tab.title,
+                                                    modifier = Modifier.size(20.dp)
                                                 )
                                             },
-                                            label = { Text(tab.title) },
+                                            label = {
+                                                Text(
+                                                    text = tab.title,
+                                                    fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                                                    fontSize = 11.sp
+                                                )
+                                            },
                                             colors = NavigationBarItemDefaults.colors(
-                                                selectedIconColor = LightText,
-                                                selectedTextColor = LightText,
-                                                indicatorColor = Color(0xFF1E3A8A),
+                                                selectedIconColor = ExpeditionLime,
+                                                selectedTextColor = ExpeditionLime,
+                                                indicatorColor = ExpeditionLime.copy(alpha = 0.16f),
                                                 unselectedIconColor = SlateText,
                                                 unselectedTextColor = SlateText
                                             )
@@ -108,7 +120,7 @@ class MainActivity : ComponentActivity() {
                                 modifier = Modifier
                                     .fillMaxSize()
                                     .padding(innerPadding),
-                                color = Color(0xFF0D1318)
+                                color = Navy900
                             ) {
                                 when (selectedTab) {
                                     AppTab.HOME -> HomeScreen(
@@ -138,7 +150,8 @@ class MainActivity : ComponentActivity() {
                                     AppTab.TRAVEL_AI -> AssistantScreen(
                                         core = core,
                                         viewModel = deadZoneViewModel,
-                                        onOpenOnMap = { selectedTab = AppTab.ROUTE }
+                                        onOpenOnMap = { selectedTab = AppTab.ROUTE },
+                                        onNavigateBack = { selectedTab = AppTab.HOME }
                                     )
                                     AppTab.TRAVEL_PACK -> TripsScreen(
                                         core = core,

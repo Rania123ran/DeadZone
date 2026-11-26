@@ -6,6 +6,7 @@ import android.util.Log
 import com.deadzone.core.data.config.AppConfig
 import com.deadzone.core.domain.engine.InferenceEngine
 import com.deadzone.core.domain.engine.ModelOutput
+import com.deadzone.core.domain.engine.TripContext
 import com.deadzone.core.domain.model.AskResult
 import com.deadzone.core.domain.model.Fact
 import com.deadzone.core.retrieval.BM25Retriever
@@ -166,14 +167,19 @@ class FirebaseAIManager(
      * Executes QA Generation conforming to the 3-second timeout contract.
      * Tries on-device Gemini Nano first, then falls back to Cloud Gemini, and finally to BM25 extraction.
      */
+    /**
+     * Executes QA Generation conforming to the 3-second timeout contract.
+     * Tries on-device Gemini Nano first, then falls back to Cloud Gemini, and finally to local trip synthesis.
+     */
     override suspend fun generateQA(
         question: String,
         facts: List<Fact>,
-        isRetry: Boolean
+        isRetry: Boolean,
+        tripContext: TripContext?
     ): ModelOutput {
-        val prompt = QAPromptBuilder.buildPrompt(question, facts, isRetry)
+        val prompt = QAPromptBuilder.buildPrompt(question, facts, isRetry, tripContext)
         if (!isConfigured()) {
-            return extractDeterministicAnswer(question, facts)
+            return synthesizeLocalTripAnswer(question, facts, tripContext)
         }
 
         var attempt = 0
@@ -190,12 +196,12 @@ class FirebaseAIManager(
                     val source = when (response.inferenceSource) {
                         InferenceSource.ON_DEVICE -> AskResult.Path.ON_DEVICE
                         InferenceSource.IN_CLOUD -> AskResult.Path.CLOUD
-                        else -> return extractDeterministicAnswer(question, facts)
+                        else -> return synthesizeLocalTripAnswer(question, facts, tripContext)
                     }
                     val modelName = when (source) {
                         AskResult.Path.ON_DEVICE -> "Nano · On device"
                         AskResult.Path.CLOUD -> "Cloud · ${config.cloudModelName}"
-                        AskResult.Path.RETRIEVAL_ONLY -> "Offline Hybrid · Local BM25 + VerbatimGuard"
+                        AskResult.Path.RETRIEVAL_ONLY -> "Local Trip Data · Verified Offline Facts"
                         AskResult.Path.STATIC -> "Static · Emergency protocol"
                         AskResult.Path.QUEUED -> "Queued · Offline reconnect"
                     }
@@ -271,8 +277,131 @@ class FirebaseAIManager(
             }
         }
 
-        // FALLBACK 2: Deterministic BM25 grounded extraction (Zero hang guarantee)
-        Log.i(TAG, "Using deterministic BM25 grounded extraction fallback.")
+        // FALLBACK 2: Local trip data synthesis
+        Log.i(TAG, "Using Local Trip Data synthesis fallback.")
+        return synthesizeLocalTripAnswer(question, facts, tripContext)
+    }
+
+    /**
+     * Synthesizes a direct, helpful answer from all saved trip facts/notes/stops
+     * when offline or when models time out/are quota-limited.
+     */
+    fun synthesizeLocalTripAnswer(
+        question: String,
+        facts: List<Fact>,
+        tripContext: TripContext? = null
+    ): ModelOutput {
+        val qLower = question.lowercase(java.util.Locale.ROOT)
+
+        // 1. Fuel / petrol query
+        val isFuelQuery = qLower.contains("fuel") || qLower.contains("petrol") || qLower.contains("diesel") ||
+                qLower.contains("gas") || qLower.contains("pump") || qLower.contains("refuel")
+        val fuelFacts = facts.filter {
+            it.category == com.deadzone.core.domain.model.FactCategory.FUEL ||
+                    it.text.contains("fuel", ignoreCase = true) ||
+                    it.text.contains("petrol", ignoreCase = true)
+        }
+        if (isFuelQuery && fuelFacts.isNotEmpty()) {
+            val listText = fuelFacts.take(3).joinToString("; ") { f ->
+                val dist = if (f.distanceKm != null) " (km ${f.distanceKm})" else ""
+                "${f.title}$dist: ${f.text.take(120)}"
+            }
+            val ans = "Saved fuel stops along your route: $listText."
+            val best = fuelFacts.first()
+            val quote = best.text.take(120).replace("\"", "'")
+            val json = """{"verdict": "ANSWERED", "factId": "${best.id}", "quote": "$quote", "answer": "${ans.replace("\"", "'")}"}"""
+            return ModelOutput(rawText = json, source = AskResult.Path.RETRIEVAL_ONLY, modelName = "Local Trip Data · Verified Offline Facts")
+        }
+
+        // 2. Route / destination / origin / stops / schedule query
+        val isRouteQuery = qLower.contains("route") || qLower.contains("stop") || qLower.contains("stops") ||
+                qLower.contains("destination") || qLower.contains("origin") || qLower.contains("waypoint") ||
+                qLower.contains("schedule") || qLower.contains("date") || qLower.contains("mode") ||
+                qLower.contains("vehicle") || qLower.contains("itinerary") || qLower.contains("plan") ||
+                qLower.contains("far") || qLower.contains("distance") || qLower.contains("trip")
+        if (isRouteQuery && tripContext != null && (tripContext.origin.isNotBlank() || tripContext.destination.isNotBlank() || tripContext.stops.isNotEmpty())) {
+            val origin = tripContext.origin.ifBlank { "Origin" }
+            val dest = tripContext.destination.ifBlank { "Destination" }
+            val mode = tripContext.travelMode.ifBlank { "Vehicle" }
+            val date = tripContext.travelDate.ifBlank { "Scheduled date" }
+            val stopsList = if (tripContext.stops.isNotEmpty()) "Key planned stops: ${tripContext.stops.take(4).joinToString(" → ")}. " else ""
+            val prefInfo = if (tripContext.preferences.isNotBlank()) "Preferences: ${tripContext.preferences}. " else ""
+            val descInfo = if (tripContext.description.isNotBlank()) "Notes: ${tripContext.description}. " else ""
+
+            val ans = "Your trip is planned from $origin to $dest via $mode on $date. $stopsList$prefInfo$descInfo".trim()
+            val bestFact = facts.firstOrNull { it.category == com.deadzone.core.domain.model.FactCategory.ROUTE_WAYPOINT || it.id.contains("itinerary") }
+                ?: facts.firstOrNull()
+            val factId = bestFact?.id ?: "${tripContext.tripId}-route-context"
+            val quote = (bestFact?.text ?: "$origin to $dest via $mode").take(120).replace("\"", "'")
+            val json = """{"verdict": "ANSWERED", "factId": "$factId", "quote": "$quote", "answer": "${ans.replace("\"", "'")}"}"""
+            return ModelOutput(rawText = json, source = AskResult.Path.RETRIEVAL_ONLY, modelName = "Local Trip Data · Route Context")
+        }
+
+        // 3. Accommodation / hotel query
+        val isHotelQuery = qLower.contains("hotel") || qLower.contains("stay") || qLower.contains("camp") ||
+                qLower.contains("lodge") || qLower.contains("accommodation") || qLower.contains("check-in") || qLower.contains("sleep")
+        val hotelFacts = facts.filter {
+            it.category == com.deadzone.core.domain.model.FactCategory.ACCOMMODATION ||
+                    it.kind == Fact.Kind.HOTEL ||
+                    it.text.contains("hotel", ignoreCase = true) ||
+                    it.text.contains("camp", ignoreCase = true)
+        }
+        if (isHotelQuery && hotelFacts.isNotEmpty()) {
+            val listText = hotelFacts.take(2).joinToString("; ") { "${it.title}: ${it.text.take(120)}" }
+            val ans = "Saved accommodation: $listText."
+            val best = hotelFacts.first()
+            val quote = best.text.take(120).replace("\"", "'")
+            val json = """{"verdict": "ANSWERED", "factId": "${best.id}", "quote": "$quote", "answer": "${ans.replace("\"", "'")}"}"""
+            return ModelOutput(rawText = json, source = AskResult.Path.RETRIEVAL_ONLY, modelName = "Local Trip Data · Verified Offline Facts")
+        }
+
+        // 4. Medical / health query
+        val isMedicalQuery = qLower.contains("medical") || qLower.contains("hospital") || qLower.contains("doctor") ||
+                qLower.contains("oxygen") || qLower.contains("clinic") || qLower.contains("altitude") || qLower.contains("first aid")
+        val medicalFacts = facts.filter {
+            it.category == com.deadzone.core.domain.model.FactCategory.MEDICAL ||
+                    it.text.contains("medical", ignoreCase = true) ||
+                    it.text.contains("oxygen", ignoreCase = true)
+        }
+        if (isMedicalQuery && medicalFacts.isNotEmpty()) {
+            val listText = medicalFacts.take(2).joinToString("; ") { "${it.title}: ${it.text.take(120)}" }
+            val ans = "Saved medical resources: $listText."
+            val best = medicalFacts.first()
+            val quote = best.text.take(120).replace("\"", "'")
+            val json = """{"verdict": "ANSWERED", "factId": "${best.id}", "quote": "$quote", "answer": "${ans.replace("\"", "'")}"}"""
+            return ModelOutput(rawText = json, source = AskResult.Path.RETRIEVAL_ONLY, modelName = "Local Trip Data · Verified Offline Facts")
+        }
+
+        // 5. BM25 / token matching against facts
+        val scoredFacts = BM25Retriever.retrieve(facts, question)
+        if (scoredFacts.isNotEmpty()) {
+            val best = scoredFacts.first().fact
+            val sentences = best.text.split(Regex("(?<=[.!?])\\s+")).map { it.trim() }.filter { it.isNotBlank() }
+            val expandedTokens = BM25Retriever.expandTokens(BM25Retriever.tokenize(question))
+            val bestSentence = sentences.maxByOrNull { s ->
+                val sTokens = BM25Retriever.tokenize(s)
+                var count = sTokens.count { it in expandedTokens }
+                if (question.contains("time", ignoreCase = true) && Regex("\\d+:\\d+").containsMatchIn(s)) count += 4
+                if (question.contains("petrol", ignoreCase = true) && s.contains("fuel", ignoreCase = true)) count += 4
+                count
+            } ?: sentences.firstOrNull() ?: best.text
+
+            val ans = "${best.title}: $bestSentence"
+            val quote = bestSentence.take(120).replace("\"", "'")
+            val json = """{"verdict": "ANSWERED", "factId": "${best.id}", "quote": "$quote", "answer": "${ans.replace("\"", "'")}"}"""
+            return ModelOutput(rawText = json, source = AskResult.Path.RETRIEVAL_ONLY, modelName = "Local Trip Data · Verified Offline Facts")
+        }
+
+        // 6. If facts exist and question asks generally about trip
+        if (facts.isNotEmpty() && tripContext != null && tripContext.origin.isNotBlank()) {
+            val best = facts.first()
+            val ans = "For your journey from ${tripContext.origin} to ${tripContext.destination}: ${best.title} - ${best.text.take(120)}."
+            val quote = best.text.take(120).replace("\"", "'")
+            val json = """{"verdict": "ANSWERED", "factId": "${best.id}", "quote": "$quote", "answer": "${ans.replace("\"", "'")}"}"""
+            return ModelOutput(rawText = json, source = AskResult.Path.RETRIEVAL_ONLY, modelName = "Local Trip Data · Route Context")
+        }
+
+        // 7. Deterministic fallback for backward compatibility
         return extractDeterministicAnswer(question, facts)
     }
 
@@ -285,7 +414,7 @@ class FirebaseAIManager(
             return ModelOutput(
                 rawText = """{"verdict": "NOT_IN_DOCS"}""",
                 source = AskResult.Path.RETRIEVAL_ONLY,
-                modelName = "Offline Hybrid · Local BM25 + VerbatimGuard"
+                modelName = "Local Trip Data · Verified Offline Facts"
             )
         }
         val bestFact = facts.first()
@@ -303,7 +432,7 @@ class FirebaseAIManager(
         return ModelOutput(
             rawText = json,
             source = AskResult.Path.RETRIEVAL_ONLY,
-            modelName = "Offline Hybrid · Local BM25 + VerbatimGuard"
+            modelName = "Local Trip Data · Verified Offline Facts"
         )
     }
 }

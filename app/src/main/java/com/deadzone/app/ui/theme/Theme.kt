@@ -10,6 +10,14 @@ val Navy800 = Color(0xFF131E30)
 val Navy700 = Color(0xFF1C2A40)
 val NavyBorder = Color(0xFF2A3A51)
 
+// Restrained outdoor expedition lime accent & steel palette
+val ExpeditionLime = Color(0xFFD4F63D)
+val ExpeditionLimeDark = Color(0xFF1F2B0C)
+val ExpeditionLimeGlow = Color(0x33D4F63D)
+val SteelBlueSurface = Color(0xFF111A29)
+val SteelBlueElevated = Color(0xFF162337)
+val SteelBlueBorder = Color(0xFF23364F)
+
 val BluePrimary = Color(0xFF3B82F6)
 val BlueAccent = Color(0xFF1D4ED8)
 val EmeraldGreen = Color(0xFF10B981)

@@ -26,29 +26,51 @@ object QAPromptBuilder {
         isLenient = true
     }
 
-    fun buildPrompt(question: String, facts: List<Fact>, isRetry: Boolean = false): String {
+    fun buildPrompt(
+        question: String,
+        facts: List<Fact>,
+        isRetry: Boolean = false,
+        tripContext: com.deadzone.core.domain.engine.TripContext? = null
+    ): String {
+        val tripHeader = if (tripContext != null && (tripContext.origin.isNotBlank() || tripContext.destination.isNotBlank() || tripContext.stops.isNotEmpty())) {
+            """
+TRIP CONTEXT:
+- Route: ${tripContext.origin} → ${tripContext.destination} (${tripContext.title})
+- Travel Date: ${tripContext.travelDate}
+- Travel Mode / Vehicle: ${tripContext.travelMode}
+- Preferences: ${tripContext.preferences}
+- Notes / Description: ${tripContext.description}
+- Ordered Waypoints / Stops: ${tripContext.stops.joinToString(" → ")}
+            """.trimIndent()
+        } else ""
+
         val factsBlock = facts.joinToString("\n\n") { f ->
-            "FACT [${f.id}]: ${f.title}\n${f.text}"
+            "FACT [${f.id}] (${f.category.name}): ${f.title}\n${f.text}"
         }
 
         val retryWarning = if (isRetry) {
-            "\nCRITICAL: Your previous response failed quote verification. Ensure your quote is 100% VERBATIM word-for-word from the chosen fact, and every single number/time in your answer is present in that quote."
+            "\nCRITICAL: Answer directly and accurately based on the trip context and facts above."
         } else ""
 
         return """
-You are DeadZone Co-Pilot, an offline travel assistant. Answer the question ONLY from the verified facts below. Do NOT assume or invent information.
+You are DeadZone Co-Pilot, an intelligent, conversational offline travel assistant. Answer the traveler's question directly, concisely, and helpfully using the trip context and verified saved facts below.
 
-FACTS:
+$tripHeader
+
+SAVED FACTS:
 $factsBlock$retryWarning
 
 INSTRUCTIONS:
-1. If question is not answerable from facts: {"verdict":"NOT_IN_DOCS"}
-2. If question requires live telemetries (current delays, traffic right now, weather today): {"verdict":"NEEDS_LIVE"}
-3. If answered:
+1. Provide a direct, helpful, natural conversational answer based on the trip context and facts above. Do NOT output robotic or canned templates.
+2. If the user's question asks about something completely unrelated to travel or this route, or if zero relevant information exists in the trip details and saved facts:
+   {"verdict":"NOT_IN_DOCS"}
+3. If the question requires live internet telemetry (current road blockages today, live fuel price right now, live weather this hour):
+   {"verdict":"NEEDS_LIVE"}
+4. If answered:
    - "verdict": "ANSWERED"
-   - "factId": exact ID of supporting fact
-   - "quote": exact verbatim excerpt from that fact
-   - "answer": concise response. Every number and time in answer MUST appear in quote.
+   - "answer": direct, helpful conversational answer
+   - "factId": exact ID of supporting fact, or "${tripContext?.tripId ?: "trip"}-context" if derived from trip details
+   - "quote": concise supporting quote or reference
 
 Output raw JSON: {"verdict": "ANSWERED"|"NEEDS_LIVE"|"NOT_IN_DOCS", "factId": "...", "quote": "...", "answer": "..."}
 

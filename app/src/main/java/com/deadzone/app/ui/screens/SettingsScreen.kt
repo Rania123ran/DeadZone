@@ -136,12 +136,16 @@ fun SettingsScreen(
                 )
                 Spacer(modifier = Modifier.height(12.dp))
 
-                DiagRow("Cloud Model", diagMap["cloudModelName"]?.toString() ?: "gemini-2.5-flash")
+                DiagRow("Hybrid Mode", diagMap["hybridMode"]?.toString() ?: "PREFER_ON_DEVICE (Hybrid)")
+                DiagRow("On-Device Status", diagMap["onDeviceModelStatus"]?.toString() ?: "Querying...")
+                DiagRow("Active Fallback Engine", diagMap["activeFallbackPath"]?.toString() ?: "Cloud AI · gemini-3.8-flash")
+                DiagRow("Cloud Model", diagMap["cloudModelName"]?.toString() ?: "gemini-3.8-flash")
+                DiagRow("Cloud Fallback", diagMap["fallbackCloudModelName"]?.toString() ?: "gemini-3.8-flash-lite")
                 DiagRow("Cloud Grounding", "Google Search & Maps (ONLY_IN_CLOUD)")
                 DiagRow("On-Device Option", "PREVIEW_FAST (Gemini Nano 4)")
                 DiagRow("App Check Debug Provider", "Enforced (Replay Protected)")
                 DiagRow("Google AICore", diagMap["aiCorePackage"]?.toString() ?: "Querying...")
-                DiagRow("On-Device Status", diagMap["onDeviceModelStatus"]?.toString() ?: "Querying...")
+                DiagRow("Offline Vault", "Room SQLite (deadzone_copilot.db)")
             }
         }
 
