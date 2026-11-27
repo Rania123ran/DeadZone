@@ -9,14 +9,16 @@ import {
   Modal,
   useWindowDimensions,
 } from 'react-native';
+import { X, Camera, Fuel, Mountain, Plus, Search } from 'lucide-react-native';
 import { Colors } from '../theme/colors';
-import { Trip } from '../types';
+import { RouteCoordinate, Trip } from '../types';
 import { GradientSurface } from '../components/GradientSurface';
 import { OfflineTopoMap } from '../components/OfflineTopoMap';
 import { TravelMode } from '../services/routingService';
 
 interface Props {
   trip: Trip;
+  focusCoordinate?: RouteCoordinate | null;
   connectivity: 'ONLINE' | 'WEAK' | 'OFFLINE';
   onAskAi: (question: string) => void;
 }
@@ -36,8 +38,8 @@ interface TrackWaypoint {
   isFuel: boolean;
 }
 
-export const RouteScreen: React.FC<Props> = ({ trip, connectivity, onAskAi }) => {
-  const [drawerTab, setDrawerTab] = useState<DrawerTab>('stages');
+export const RouteScreen: React.FC<Props> = ({ trip, connectivity, onAskAi, focusCoordinate }) => {
+  const [drawerTab, setDrawerTab] = useState<DrawerTab>('hidden');
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedWaypointId, setSelectedWaypointId] = useState<string | null>(null);
   const [isFullScreenMap, setIsFullScreenMap] = useState<boolean>(false);
@@ -48,20 +50,14 @@ export const RouteScreen: React.FC<Props> = ({ trip, connectivity, onAskAi }) =>
   const { width, height } = useWindowDimensions();
   const isLandscape = width > height;
 
-  const { totalDistanceKm, cumulativeStageDistances, totalDurationMinutes } = useMemo(() => {
+  const cumulativeStageDistances = useMemo(() => {
     let acc = 0;
     const stageCum: number[] = [0];
-    let totalMinutes = 0;
     trip.stages.forEach((s) => {
       acc += s.distanceKm;
       stageCum.push(acc);
-      totalMinutes += s.durationMinutes;
     });
-    return {
-      totalDistanceKm: Math.max(acc, 1),
-      cumulativeStageDistances: stageCum,
-      totalDurationMinutes: totalMinutes,
-    };
+    return stageCum;
   }, [trip]);
 
   const alongTrackWaypoints = useMemo<TrackWaypoint[]>(() => {
@@ -93,7 +89,7 @@ export const RouteScreen: React.FC<Props> = ({ trip, connectivity, onAskAi }) =>
       list.push({
         id: res.id,
         title: res.name,
-        shortName: isFuel ? '⛽' : res.category === 'MEDICAL' ? '➕' : '🏨',
+        shortName: res.name,
         category: isFuel ? 'FUEL' : res.category === 'MEDICAL' ? 'MEDICAL' : 'HOTEL',
         distanceKm: dist,
         percentage: 0,
@@ -161,7 +157,7 @@ export const RouteScreen: React.FC<Props> = ({ trip, connectivity, onAskAi }) =>
           onPress={() => setDrawerTab('photos')}
         >
           <Text style={[styles.drawerTabText, drawerTab === 'photos' && styles.drawerTabTextActive]}>
-            📸 Photo Spots & Ghats ({photoSpots.length})
+             Photo Spots & Ghats ({photoSpots.length})
           </Text>
         </TouchableOpacity>
 
@@ -169,13 +165,13 @@ export const RouteScreen: React.FC<Props> = ({ trip, connectivity, onAskAi }) =>
           style={styles.drawerHideBtn}
           onPress={() => setDrawerTab('hidden')}
         >
-          <Text style={styles.drawerHideText}>Hide ✕</Text>
+          <Text style={styles.drawerHideText}>Hide </Text>
         </TouchableOpacity>
       </View>
 
       {/* Offline Search Bar */}
       <View style={styles.searchBar}>
-        <Text style={styles.searchIcon}>🔍</Text>
+        <Search size={17} color={Colors.slateText} />
         <TextInput
           style={styles.searchInput}
           placeholder="Search route stops, ghats & photo spots..."
@@ -185,7 +181,7 @@ export const RouteScreen: React.FC<Props> = ({ trip, connectivity, onAskAi }) =>
         />
         {searchQuery.length > 0 && (
           <TouchableOpacity onPress={() => setSearchQuery('')} style={styles.searchClearBtn}>
-            <Text style={styles.searchClearText}>✕</Text>
+            <X size={17} color="#A3AFBD" />
           </TouchableOpacity>
         )}
       </View>
@@ -204,7 +200,7 @@ export const RouteScreen: React.FC<Props> = ({ trip, connectivity, onAskAi }) =>
             return (
               <GradientSurface
                 key={stage.id}
-                style={styles.stageCard}
+                style={[styles.stageCard, targetStopIndex === index && { borderLeftColor: Colors.expeditionLime, borderLeftWidth: 2 }]}
                 onPress={() => handleSelectStage(index)}
               >
                 <View style={styles.stageIndexCircle}>
@@ -216,12 +212,12 @@ export const RouteScreen: React.FC<Props> = ({ trip, connectivity, onAskAi }) =>
                   </Text>
                   <Text style={styles.stageMeta}>
                     ~ {stage.distanceKm} km · {Math.floor(stage.durationMinutes / 60)}h{' '}
-                    {stage.durationMinutes % 60}m • Tap to Navigate 🧭
+                    {stage.durationMinutes % 60}m saved estimate
                   </Text>
                 </View>
                 <View style={[styles.signalBadge, { backgroundColor: signalBg }]}>
                   <Text style={[styles.signalText, { color: signalColor }]}>
-                    {stage.signalState}
+                    Saved · {stage.signalState}
                   </Text>
                 </View>
               </GradientSurface>
@@ -243,7 +239,7 @@ export const RouteScreen: React.FC<Props> = ({ trip, connectivity, onAskAi }) =>
                     { backgroundColor: isFuel ? Colors.amberBg : Colors.skyBlueBg },
                   ]}
                 >
-                  <Text style={styles.resIcon}>{isFuel ? '⛽' : '➕'}</Text>
+                  {isFuel ? <Fuel size={18} color={Colors.amberWarning} /> : <Plus size={18} color={Colors.slateText} />}
                 </View>
                 <View style={styles.resInfo}>
                   <Text style={styles.resName}>{res.name}</Text>
@@ -273,7 +269,7 @@ export const RouteScreen: React.FC<Props> = ({ trip, connectivity, onAskAi }) =>
                     { backgroundColor: isGhat ? Colors.redBg : Colors.skyBlueBg },
                   ]}
                 >
-                  <Text style={styles.resIcon}>{isGhat ? '⛰️' : '📸'}</Text>
+                  {isGhat ? <Mountain size={18} color={Colors.slateText} /> : <Camera size={18} color={Colors.slateText} />}
                 </View>
                 <View style={styles.resInfo}>
                   <Text style={styles.resName}>{spot.name}</Text>
@@ -285,7 +281,7 @@ export const RouteScreen: React.FC<Props> = ({ trip, connectivity, onAskAi }) =>
                   style={styles.resMapBtn}
                   onPress={() => onAskAi(`Tell me about ${spot.name} along ${trip.title}`)}
                 >
-                  <Text style={styles.resMapText}>✨ Ask AI</Text>
+                  <Text style={styles.resMapText}> Ask AI</Text>
                 </TouchableOpacity>
               </GradientSurface>
             );
@@ -306,6 +302,7 @@ export const RouteScreen: React.FC<Props> = ({ trip, connectivity, onAskAi }) =>
           onToggleFullScreen={() => setIsFullScreenMap(true)}
           cameraMode={cameraMode}
           onToggleCameraMode={(mode) => setCameraMode(mode)}
+          focusCoordinate={focusCoordinate}
           targetStopIndex={targetStopIndex}
           travelMode={travelMode}
           onSelectTravelMode={(mode) => setTravelMode(mode)}
@@ -318,12 +315,12 @@ export const RouteScreen: React.FC<Props> = ({ trip, connectivity, onAskAi }) =>
           <View style={styles.calloutHeader}>
             <View style={styles.calloutTitleRow}>
               <Text style={styles.calloutCategoryBadge}>
-                {selectedWaypoint.isFuel ? '⛽ FUEL CHECKPOINT' : selectedWaypoint.category}
+                {selectedWaypoint.isFuel ? ' FUEL CHECKPOINT' : selectedWaypoint.category}
               </Text>
               <Text style={styles.calloutDistance}>km {selectedWaypoint.distanceKm}</Text>
             </View>
             <TouchableOpacity onPress={() => setSelectedWaypointId(null)}>
-              <Text style={styles.calloutClose}>✕</Text>
+              <X size={18} color={Colors.slateText} />
             </TouchableOpacity>
           </View>
 
@@ -337,7 +334,7 @@ export const RouteScreen: React.FC<Props> = ({ trip, connectivity, onAskAi }) =>
               style={styles.askCalloutBtn}
               onPress={() => onAskAi(`Tell me about checkpoint ${selectedWaypoint.title} along ${trip.title}.`)}
             >
-              <Text style={styles.askCalloutText}>✨ Ask AI about this stop →</Text>
+              <Text style={styles.askCalloutText}> Ask AI about this stop →</Text>
             </TouchableOpacity>
           </View>
         </GradientSurface>
@@ -350,14 +347,14 @@ export const RouteScreen: React.FC<Props> = ({ trip, connectivity, onAskAi }) =>
           onPress={() => setDrawerTab('stages')}
           activeOpacity={0.85}
         >
-          <Text style={styles.showDrawerText}>▲ Show Route Stages, Stops & Photo Spots</Text>
+          <Text style={styles.showDrawerText}>Route stages and saved stops</Text>
         </TouchableOpacity>
       ) : (
         renderDrawerContent()
       )}
 
       {/* FULL-SCREEN MAP MODAL */}
-      <Modal visible={isFullScreenMap} animationType="slide" presentationStyle="fullScreen">
+      <Modal visible={isFullScreenMap} animationType="slide" presentationStyle="fullScreen" onRequestClose={() => setIsFullScreenMap(false)}>
         <View style={styles.fullScreenModalContainer}>
           <OfflineTopoMap
             trip={trip}
@@ -370,7 +367,8 @@ export const RouteScreen: React.FC<Props> = ({ trip, connectivity, onAskAi }) =>
             onToggleFullScreen={() => setIsFullScreenMap(false)}
             cameraMode={cameraMode}
             onToggleCameraMode={(mode) => setCameraMode(mode)}
-            targetStopIndex={targetStopIndex}
+            focusCoordinate={focusCoordinate}
+          targetStopIndex={targetStopIndex}
             travelMode={travelMode}
             onSelectTravelMode={(mode) => setTravelMode(mode)}
           />

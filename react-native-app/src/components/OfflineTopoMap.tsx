@@ -1,9 +1,10 @@
 import React, { useRef, useState, useMemo, useEffect } from 'react';
 import { View, StyleSheet, TouchableOpacity, Text, Modal, Linking, Alert, ScrollView } from 'react-native';
 import { WebView } from 'react-native-webview';
+import { Crosshair, Maximize2, Minimize2, RotateCcw } from 'lucide-react-native';
 import { Colors } from '../theme/colors';
-import { Trip, RouteResource } from '../types';
-import { TravelMode, fetchRoadSnappedRoute, RouteGeometryResult } from '../services/routingService';
+import { RouteCoordinate, Trip, RouteResource } from '../types';
+import { fetchRoadSnappedRoute, readRoadRoute, RouteGeometryResult, TravelMode } from '../services/routingService';
 import { GradientSurface } from './GradientSurface';
 
 interface Props {
@@ -15,6 +16,7 @@ interface Props {
   cameraMode: 'NAVIGATE' | 'OVERVIEW';
   onToggleCameraMode: (mode: 'NAVIGATE' | 'OVERVIEW') => void;
   targetStopIndex?: number;
+  focusCoordinate?: RouteCoordinate | null;
   travelMode: TravelMode;
   onSelectTravelMode: (mode: TravelMode) => void;
 }
@@ -28,33 +30,62 @@ export const OfflineTopoMap: React.FC<Props> = ({
   cameraMode,
   onToggleCameraMode,
   targetStopIndex = 0,
+  focusCoordinate,
   travelMode,
   onSelectTravelMode,
 }) => {
   const webViewRef = useRef<WebView>(null);
   const [mapLayer, setMapLayer] = useState<'Topo' | 'Street' | 'Satellite'>('Topo');
   const [headingMode, setHeadingMode] = useState<'Heading Up' | 'North Up' | 'Stage Focus'>('Heading Up');
-  const [routeGeometry, setRouteGeometry] = useState<RouteGeometryResult | null>(null);
+  const [mapStatus, setMapStatus] = useState<'loading' | 'ready' | 'unavailable' | 'tiles'>('loading');
+  const [mapAttempt, setMapAttempt] = useState(0);
+  const [roadAttempt, setRoadAttempt] = useState(0);
+  const [roadResult, setRoadResult] = useState<{ trip: Trip; route: RouteGeometryResult } | null>(null);
+  const [roadLoading, setRoadLoading] = useState(false);
+  const road = travelMode === 'car' && roadResult?.trip === trip ? roadResult.route : null;
+
+  useEffect(() => {
+    if (travelMode !== 'car' || trip.stops.length < 2) return;
+    const controller = new AbortController();
+    let active = true;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    setRoadLoading(true);
+    void (async () => {
+      try {
+        const cached = await readRoadRoute(trip);
+        if (!active) return;
+        if (cached) {
+          setRoadResult({ trip, route: cached });
+          return;
+        }
+        if (connectivity === 'OFFLINE') return;
+        timer = setTimeout(() => controller.abort(), 16000);
+        const route = await fetchRoadSnappedRoute(trip, controller.signal);
+        if (active) setRoadResult({ trip, route });
+      } catch {
+        // The map keeps its saved markers while road routing is unavailable.
+      } finally {
+        if (timer) clearTimeout(timer);
+        if (active) setRoadLoading(false);
+      }
+    })();
+    return () => {
+      active = false;
+      if (timer) clearTimeout(timer);
+      controller.abort();
+    };
+  }, [trip, travelMode, connectivity, roadAttempt]);
   const [previewResource, setPreviewResource] = useState<RouteResource | null>(null);
 
   const isOffline = connectivity === 'OFFLINE';
   const activeStop = trip.stops[targetStopIndex] || trip.stops[0];
   const nextStop = trip.stops[targetStopIndex + 1] || trip.stops[trip.stops.length - 1];
+  const center = focusCoordinate ?? activeStop?.coordinate;
   const activeStage = trip.stages[targetStopIndex] || trip.stages[0];
 
-  useEffect(() => {
-    let isMounted = true;
-    fetchRoadSnappedRoute(trip, travelMode).then((res) => {
-      if (isMounted) setRouteGeometry(res);
-    });
-    return () => {
-      isMounted = false;
-    };
-  }, [trip, travelMode]);
-
-  const stopsJson = JSON.stringify(trip.stops);
-  const resourcesJson = JSON.stringify(trip.resources);
-  const routeCoordsJson = JSON.stringify(routeGeometry?.coordinates || trip.stops.map(s => s.coordinate));
+  const roadJson = JSON.stringify(road?.coordinates ?? []);
+  const stopsJson = JSON.stringify(trip.stops).replace(/</g, '\\u003c');
+  const resourcesJson = JSON.stringify(trip.resources).replace(/</g, '\\u003c');
 
   const cycleHeadingMode = () => {
     setHeadingMode((prev) => {
@@ -65,29 +96,10 @@ export const OfflineTopoMap: React.FC<Props> = ({
   };
 
   useEffect(() => {
-    const s = activeStop;
-    if (s && webViewRef.current) {
-      // Small delay ensures WebView is ready when switching modes or rendering
-      setTimeout(() => {
-        const script = cameraMode === 'NAVIGATE'
-          ? `map.setView([${s.coordinate.latitude} - 0.02, ${s.coordinate.longitude}], 12); true;`
-          : `if (typeof polylineInner !== 'undefined' && polylineInner) { map.fitBounds(polylineInner.getBounds(), { padding: [36, 36] }); } true;`;
-        webViewRef.current?.injectJavaScript(script);
-      }, 100);
-    }
-  }, [targetStopIndex, cameraMode, activeStop]);
-
-  // Inject layer change without full reload
-  useEffect(() => {
-    if (webViewRef.current) {
-      webViewRef.current.injectJavaScript(`
-        if (typeof updateLayer !== 'undefined') {
-          updateLayer('${mapLayer}');
-        }
-        true;
-      `);
-    }
-  }, [mapLayer]);
+    setMapStatus('loading');
+    const timer = setTimeout(() => setMapStatus(previous => previous === 'loading' ? 'unavailable' : previous), 15_000);
+    return () => clearTimeout(timer);
+  }, [trip, isOffline, cameraMode, mapLayer, targetStopIndex, focusCoordinate, mapAttempt]);
 
   const htmlContent = `
     <!DOCTYPE html>
@@ -133,44 +145,35 @@ export const OfflineTopoMap: React.FC<Props> = ({
       <div id="map"></div>
       <script>
         var isOffline = ${isOffline};
-        var targetLat = ${activeStop.coordinate.latitude};
-        var targetLon = ${activeStop.coordinate.longitude};
+        (function() {
+        var targetLat = ${center?.latitude ?? 0};
+        var targetLon = ${center?.longitude ?? 0};
         var isNav = '${cameraMode}' === 'NAVIGATE';
 
+        if (typeof L === 'undefined') {
+          window.ReactNativeWebView.postMessage(JSON.stringify({ type: 'MAP_UNAVAILABLE' }));
+          return;
+        }
         var map = L.map('map', {
           zoomControl: false,
-          attributionControl: false
-        }).setView([targetLat - (isNav ? 0.02 : 0), targetLon], isNav ? 12 : 9);
+          attributionControl: true
+        }).setView([targetLat, targetLon], isNav ? 12 : 9);
 
-        var topoLayer = L.tileLayer('https://{s}.tile.opentopomap.org/{z}/{x}/{y}.png', { maxZoom: 17, subdomains: 'abc' });
-        var streetLayer = L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19 });
-        var satelliteLayer = L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', { maxZoom: 19 });
+        var topoLayer = L.tileLayer('https://{s}.tile.opentopomap.org/{z}/{x}/{y}.png', { maxZoom: 17, subdomains: 'abc', attribution: 'OpenTopoMap · OpenStreetMap contributors' });
+        var streetLayer = L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19, attribution: 'OpenStreetMap contributors' });
+        var satelliteLayer = L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', { maxZoom: 19, attribution: 'Esri imagery' });
 
         var currentLayer = '${mapLayer}' === 'Topo' ? topoLayer : '${mapLayer}' === 'Street' ? streetLayer : satelliteLayer;
 
-        var fallbackLayer = L.gridLayer.canvas({
-          async delegate(tilePoint, done) {
-            var canvas = document.createElement('canvas');
-            canvas.width = 256;
-            canvas.height = 256;
-            var ctx = canvas.getContext('2d');
-            ctx.fillStyle = '#0C1524';
-            ctx.fillRect(0, 0, 256, 256);
-            ctx.strokeStyle = '#1E2D45';
-            ctx.strokeRect(0, 0, 256, 256);
-            ctx.fillStyle = '#94A3B8';
-            ctx.font = '11px sans-serif';
-            ctx.fillText('Vault Tile (' + tilePoint.z + '/' + tilePoint.x + '/' + tilePoint.y + ')', 15, 30);
-            done(null, canvas);
-          }
-        });
-
-        if (!isOffline) {
-          currentLayer.addTo(map);
-        } else {
-          fallbackLayer.addTo(map);
+        function watchLayer(layer) {
+          layer.on('tileerror', function() {
+            window.ReactNativeWebView.postMessage(JSON.stringify({ type: 'TILES_UNAVAILABLE' }));
+          });
         }
+        [topoLayer, streetLayer, satelliteLayer].forEach(watchLayer);
+        if (!isOffline) currentLayer.addTo(map);
 
+        window.recenterMap = function() { map.setView([targetLat, targetLon], 12); };
         window.updateLayer = function(layerName) {
           if (isOffline) return;
           map.removeLayer(currentLayer);
@@ -180,9 +183,7 @@ export const OfflineTopoMap: React.FC<Props> = ({
 
         var stops = ${stopsJson};
         var resources = ${resourcesJson};
-        var routeCoords = ${routeCoordsJson};
-        var latlngs = routeCoords.map(function(c) { return [c.latitude, c.longitude]; });
-        var polylineCasing, polylineInner;
+        var stopBounds = L.latLngBounds(stops.map(function(stop) { return [stop.coordinate.latitude, stop.coordinate.longitude]; }));
 
         stops.forEach(function(stop, index) {
           var lat = stop.coordinate.latitude;
@@ -196,7 +197,7 @@ export const OfflineTopoMap: React.FC<Props> = ({
           var html = '<div class="custom-pin" style="background-color: ' + bgCol + ';">' + (isOrig ? 'S' : isEnd ? 'E' : index) + '</div>';
 
           if (isStart && isNav) {
-            html = '<div class="nav-puck">▲</div>';
+            html = '<div class="nav-puck">' + (index + 1) + '</div>';
           }
 
           var icon = L.divIcon({ className: '', html: html, iconSize: [38, 38], iconAnchor: [19, 19] });
@@ -215,7 +216,7 @@ export const OfflineTopoMap: React.FC<Props> = ({
           var isGhat = res.category === 'GHAT';
 
           var bgCol = isFuel ? '#F59E0B' : isPhoto ? '#38BDF8' : isGhat ? '#EF4444' : '#A855F7';
-          var symbol = isFuel ? '⛽' : isPhoto ? '📸' : isGhat ? '⛰️' : '➕';
+          var symbol = isFuel ? 'F' : isPhoto ? 'P' : isGhat ? 'G' : res.category === 'HOTEL' ? 'H' : '+';
 
           var html = '<div class="custom-pin" style="background-color: ' + bgCol + '; font-size:10px;">' + symbol + '</div>';
           var icon = L.divIcon({ className: '', html: html, iconSize: [28, 28], iconAnchor: [14, 14] });
@@ -226,14 +227,17 @@ export const OfflineTopoMap: React.FC<Props> = ({
           });
         });
 
-        if (latlngs.length > 0) {
-          polylineCasing = L.polyline(latlngs, { color: '#070D16', weight: 8, opacity: 0.95 }).addTo(map);
-          polylineInner = L.polyline(latlngs, { color: '#B8F228', weight: 4, opacity: 1.0 }).addTo(map);
-
-          if (!isNav) {
-            map.fitBounds(polylineInner.getBounds(), { padding: [36, 36] });
-          }
+        var roadPoints = ${roadJson}.map(function(point) { return [point.latitude, point.longitude]; });
+        if (roadPoints.length > 1) {
+          L.polyline(roadPoints, { color: '#0B1118', weight: 8, interactive: false }).addTo(map);
+          L.polyline(roadPoints, { color: '#C5E86C', weight: 4, interactive: false }).addTo(map);
         }
+        if (!isNav && stopBounds.isValid()) {
+          map.fitBounds(roadPoints.length > 1 ? L.latLngBounds(roadPoints) : stopBounds, { padding: [36, 36], maxZoom: 12 });
+        }
+        setTimeout(function() { map.invalidateSize(); }, 200);
+        window.ReactNativeWebView.postMessage(JSON.stringify({ type: 'MAP_READY' }));
+        })();
       </script>
     </body>
     </html>
@@ -249,7 +253,7 @@ export const OfflineTopoMap: React.FC<Props> = ({
             onPress={() => onToggleCameraMode('NAVIGATE')}
           >
             <Text style={[styles.modeText, cameraMode === 'NAVIGATE' && styles.modeTextActive]}>
-              🧭 Navigate
+              Stage
             </Text>
           </TouchableOpacity>
           <TouchableOpacity
@@ -257,37 +261,33 @@ export const OfflineTopoMap: React.FC<Props> = ({
             onPress={() => onToggleCameraMode('OVERVIEW')}
           >
             <Text style={[styles.modeText, cameraMode === 'OVERVIEW' && styles.modeTextActive]}>
-              🗺️ Overview
+               Overview
             </Text>
           </TouchableOpacity>
         </View>
 
         <View style={styles.rightGroup}>
-          <TouchableOpacity style={styles.toolbarBtn} onPress={cycleHeadingMode} activeOpacity={0.8}>
-            <Text style={styles.toolbarBtnText}>↻</Text>
+          <TouchableOpacity style={styles.toolbarBtn} onPress={cycleHeadingMode} accessibilityLabel="Change stage focus" accessibilityRole="button" activeOpacity={0.8}>
+            <RotateCcw size={17} color={Colors.lightText} />
           </TouchableOpacity>
 
           <TouchableOpacity
             style={styles.toolbarBtn}
-            onPress={() => {
-              const s = activeStop;
-              webViewRef.current?.injectJavaScript(`
-                map.setView([${s.coordinate.latitude} - 0.02, ${s.coordinate.longitude}], 12);
-                true;
-              `);
-            }}
+            onPress={() => webViewRef.current?.injectJavaScript('window.recenterMap?.(); true;')}
+            accessibilityLabel="Center on planned stop"
+            accessibilityRole="button"
             activeOpacity={0.8}
           >
-            <Text style={[styles.toolbarBtnText, { color: Colors.expeditionLime }]}>▲N</Text>
+            <Crosshair size={18} color={Colors.expeditionLime} />
           </TouchableOpacity>
 
           {onToggleFullScreen && (
             <TouchableOpacity
               style={[styles.toolbarBtn, isFullScreen && styles.toolbarBtnActive]}
-              onPress={onToggleFullScreen}
+              onPress={onToggleFullScreen} accessibilityRole="button" accessibilityLabel={isFullScreen ? 'Exit full screen' : 'Full-screen map'}
               activeOpacity={0.8}
             >
-              <Text style={styles.toolbarBtnText}>{isFullScreen ? '✕' : '⛶'}</Text>
+              {isFullScreen ? <Minimize2 size={18} color={Colors.lightText} /> : <Maximize2 size={18} color={Colors.lightText} />}
             </TouchableOpacity>
           )}
         </View>
@@ -310,9 +310,9 @@ export const OfflineTopoMap: React.FC<Props> = ({
         <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.travelScroll}>
           {(
             [
-              { id: 'bike', label: '🏍️ Bike' },
-              { id: 'car', label: '🚙 Car' },
-              { id: 'walk', label: '🥾 Walk' },
+              { id: 'bike', label: ' Bike' },
+              { id: 'car', label: ' Car' },
+              { id: 'walk', label: ' Walk' },
             ] as const
           ).map((m) => (
             <TouchableOpacity
@@ -338,15 +338,15 @@ export const OfflineTopoMap: React.FC<Props> = ({
         <View style={styles.hudPillContainer}>
           <View style={styles.hudPill}>
             <Text style={styles.hudPillText} numberOfLines={1}>
-              {activeStop.shortName} → {nextStop?.shortName} • {activeStage?.distanceKm ?? 71} km • Next Fuel: Tandi (110 km)
+              {activeStop?.shortName}{nextStop ? ` → ${nextStop.shortName}` : ''}{activeStage ? ` · ${activeStage.distanceKm} km saved` : ''}
             </Text>
           </View>
         </View>
       )}
 
       <View style={styles.webviewWrapper}>
-        <WebView
-          ref={webViewRef}
+        {center ? <WebView
+          key={mapAttempt} ref={webViewRef} onError={() => setMapStatus('unavailable')} onRenderProcessGone={() => setMapStatus('unavailable')}
           source={{ html: htmlContent, baseUrl: 'https://openstreetmap.org' }}
           style={styles.webview}
           originWhitelist={['*']}
@@ -356,7 +356,10 @@ export const OfflineTopoMap: React.FC<Props> = ({
           onMessage={(event) => {
             try {
               const data = JSON.parse(event.nativeEvent.data);
-              if (data.type === 'SELECT_WAYPOINT' && data.id) {
+              if (data.type === 'MAP_READY') setMapStatus(previous => previous === 'tiles' ? previous : 'ready');
+              else if (data.type === 'MAP_UNAVAILABLE') setMapStatus('unavailable');
+              else if (data.type === 'TILES_UNAVAILABLE') setMapStatus('tiles');
+              else if (data.type === 'SELECT_WAYPOINT' && data.id) {
                 onSelectWaypoint(data.id);
               } else if (data.type === 'SELECT_RESOURCE' && data.id) {
                 const res = trip.resources.find((r) => r.id === data.id);
@@ -368,11 +371,17 @@ export const OfflineTopoMap: React.FC<Props> = ({
               }
             } catch {}
           }}
-        />
+        /> : <Text style={styles.mapMessageText}>No mapped stops for this trip.</Text>}
+        {center && <View pointerEvents="box-none" style={styles.mapMessage}>
+          <Text style={styles.mapMessageText}>{mapStatus === 'loading' ? 'Loading map…' : mapStatus === 'unavailable' ? 'Map could not initialize.' : isOffline ? 'Offline · map tiles unavailable' : mapStatus === 'tiles' ? 'Some map tiles could not load.' : road ? 'Road route · ' + road.distanceKm.toFixed(1) + ' km (OSRM)' : trip.stops.length < 2 ? 'Add mapped stops to calculate a road route.' : travelMode !== 'car' ? 'Road routing is available for driving.' : roadLoading ? 'Calculating road route…' : 'Road route unavailable. Saved stops are shown.'}</Text>
+          {!isOffline && (mapStatus === 'tiles' || mapStatus === 'unavailable') && <TouchableOpacity accessibilityRole="button" accessibilityLabel="Retry map" onPress={() => { setMapStatus('loading'); setMapAttempt(attempt => attempt + 1); }}><RotateCcw size={19} color={Colors.lightText} /></TouchableOpacity>}
+          {!isOffline && mapStatus === 'ready' && travelMode === 'car' && trip.stops.length >= 2 && !road && !roadLoading &&
+            <TouchableOpacity accessibilityRole="button" accessibilityLabel="Retry road route" onPress={() => setRoadAttempt(attempt => attempt + 1)}><RotateCcw size={19} color={Colors.lightText} /></TouchableOpacity>}
+        </View>}
       </View>
 
       {/* Street View / Ground Panorama Preview Modal */}
-      <Modal visible={previewResource !== null} transparent animationType="fade">
+      <Modal visible={previewResource !== null} transparent animationType="fade" onRequestClose={() => setPreviewResource(null)}>
         <TouchableOpacity
           style={styles.modalOverlay}
           activeOpacity={1}
@@ -381,7 +390,7 @@ export const OfflineTopoMap: React.FC<Props> = ({
           {previewResource && (
             <GradientSurface style={styles.previewCard}>
               <Text style={styles.previewIcon}>
-                {previewResource.category === 'PHOTO' ? '📸' : '⛰️'}
+                {previewResource.category}
               </Text>
               <Text style={styles.previewTitle}>{previewResource.name}</Text>
               <Text style={styles.previewDesc}>
@@ -403,7 +412,7 @@ export const OfflineTopoMap: React.FC<Props> = ({
                     });
                   }}
                 >
-                  <Text style={styles.previewMapText}>Open in External Maps ↗</Text>
+                  <Text style={styles.previewMapText}>Open in external maps</Text>
                 </TouchableOpacity>
 
                 <TouchableOpacity
@@ -422,18 +431,20 @@ export const OfflineTopoMap: React.FC<Props> = ({
 };
 
 const styles = StyleSheet.create({
+  mapMessage: { position: 'absolute', left: 8, right: 8, bottom: 24, padding: 8, borderRadius: 8, backgroundColor: Colors.navy900, flexDirection: 'row', alignItems: 'center', gap: 12 },
+  mapMessageText: { flex: 1, color: Colors.lightText, padding: 4 },
   container: {
     flex: 1,
-    borderRadius: 20,
+    borderRadius: 12,
     overflow: 'hidden',
-    borderWidth: 1.5,
+    borderWidth: 0,
     borderColor: Colors.cardBorder,
     backgroundColor: Colors.navy900,
     marginBottom: 8,
     position: 'relative',
     shadowColor: Colors.expeditionLime,
     shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.15,
+    shadowOpacity: 0,
     shadowRadius: 8,
     elevation: 4,
   },
@@ -613,7 +624,7 @@ const styles = StyleSheet.create({
     backgroundColor: Colors.navy800,
     borderRadius: 24,
     padding: 20,
-    borderWidth: 1.5,
+    borderWidth: 0,
     borderColor: Colors.skyBlue,
     alignItems: 'center',
   },

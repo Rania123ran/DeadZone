@@ -22,7 +22,7 @@ export function playAlertChime(title: string) {
     console.log(`[SoundService] Playing alert chime for: "${title}"`);
 
     // Trigger lightweight vibration or haptic / alert if available
-    Alert.alert('🔔 Co-Pilot Audio Alert', title, [{ text: 'Acknowledged' }], { cancelable: true });
+    Alert.alert('Co-Pilot alert', title, [{ text: 'Acknowledged' }], { cancelable: true });
   } catch (err) {
     console.warn('[SoundService] Audio playback warning:', err);
   }

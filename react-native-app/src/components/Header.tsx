@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
-import { View, Text, StyleSheet, TouchableOpacity, Modal, Switch, TextInput, Alert } from 'react-native';
+import { View, Text, StyleSheet, TouchableOpacity, Modal, ScrollView, Switch, TextInput } from 'react-native';
+import { Bell, ChevronDown, Mountain, Settings } from 'lucide-react-native';
 import { Colors } from '../theme/colors';
 import { GutterTheme } from '../theme/gradients';
 import { Trip, ConnectivityState } from '../types';
@@ -12,6 +13,7 @@ interface Props {
   onAddTrip: (trip: Trip) => void;
   connectivity: ConnectivityState;
   onToggleConnectivity: () => void;
+  simulation: boolean;
 }
 
 export const Header: React.FC<Props> = ({
@@ -21,27 +23,30 @@ export const Header: React.FC<Props> = ({
   onAddTrip,
   connectivity,
   onToggleConnectivity,
+  simulation,
 }) => {
   const [modalVisible, setModalVisible] = useState(false);
   const [alertsModalVisible, setAlertsModalVisible] = useState(false);
   const [settingsModalVisible, setSettingsModalVisible] = useState(false);
   const [voiceModalVisible, setVoiceModalVisible] = useState(false);
-  const [voiceInputText, setVoiceInputText] = useState('');
+  const [origin, setOrigin] = useState('');
+  const [destination, setDestination] = useState('');
+  const [dates, setDates] = useState('');
   const [soundOn, setSoundOn] = useState(getSoundEnabled());
 
   const connConfig = {
     ONLINE: {
-      label: 'Online · Cloud Grounded',
+      label: 'Online',
       color: Colors.emeraldGreen,
       bg: Colors.emeraldBg,
     },
     WEAK: {
-      label: 'Weak Signal · Cached Map',
+      label: 'Connection unconfirmed',
       color: Colors.amberWarning,
       bg: Colors.amberBg,
     },
     OFFLINE: {
-      label: 'Offline · Dead Zone Vault Active',
+      label: 'Offline',
       color: Colors.expeditionLime,
       bg: Colors.expeditionLimeDark,
     },
@@ -56,98 +61,20 @@ export const Header: React.FC<Props> = ({
     setSettingsModalVisible(true);
   };
 
-  const handleParseVoiceTrip = (phrase: string) => {
-    const text = phrase || voiceInputText;
-    if (!text.trim()) {
-      Alert.alert('Voice Input', 'Please speak or select a trip phrase.');
-      return;
-    }
-
-    const clean = text.replace(/add trip from|new trip|to/gi, '|').trim();
-    const parts = clean.split('|').map(p => p.trim()).filter(Boolean);
-    const origin = parts[0] || 'Srinagar';
-    const destination = parts[1] || 'Leh';
-
-    const newTripId = `trip-${Date.now()}`;
-    const newTrip: Trip = {
-      id: newTripId,
-      title: `${origin} to ${destination} Expedition`,
-      origin: `${origin}, India`,
-      destination: `${destination}, India`,
-      dates: 'Aug 10 – 16, 2026',
-      travelMode: '4x4 Expedition',
-      factsCount: 8,
-      readinessScore: 100,
-      imageUrl: 'https://images.unsplash.com/photo-1506744038136-46273834b3fb?auto=format&fit=crop&w=1200&q=80',
-      stops: [
-        {
-          id: `${newTripId}-start`,
-          name: `${origin} (Basecamp)`,
-          shortName: origin,
-          coordinate: { latitude: 34.0837, longitude: 74.7973 },
-          elevationMeters: 1580,
-          isOrigin: true,
-        },
-        {
-          id: `${newTripId}-mid`,
-          name: 'High Mountain Pass Checkpoint',
-          shortName: 'Pass',
-          coordinate: { latitude: 34.2500, longitude: 76.5000 },
-          elevationMeters: 3500,
-        },
-        {
-          id: `${newTripId}-end`,
-          name: `${destination} (Main Bazaar)`,
-          shortName: destination,
-          coordinate: { latitude: 34.1526, longitude: 77.5771 },
-          elevationMeters: 3500,
-          isDestination: true,
-        },
-      ],
-      stages: [
-        {
-          id: `${newTripId}-stage-1`,
-          fromName: origin,
-          toName: 'Mountain Pass',
-          distanceKm: 140,
-          durationMinutes: 260,
-          signalState: 'Weak',
-        },
-        {
-          id: `${newTripId}-stage-2`,
-          fromName: 'Mountain Pass',
-          toName: destination,
-          distanceKm: 160,
-          durationMinutes: 290,
-          signalState: 'Dead Zone',
-        },
-      ],
-      resources: [
-        {
-          id: `${newTripId}-fuel`,
-          name: `Emergency Fuel Stop ${destination}`,
-          category: 'FUEL',
-          coordinate: { latitude: 34.1500, longitude: 77.5700 },
-          distanceKm: 280,
-          elevationMeters: 3400,
-          description: 'Last verified fuel point before remote terrain.',
-        },
-      ],
-      facts: [
-        {
-          id: `${newTripId}-fact-1`,
-          title: 'Remote Satellite Communication',
-          category: 'NOTES',
-          text: `Route from ${origin} to ${destination} crosses high-altitude sectors with intermittent satellite coverage. Keep offline vault synced.`,
-        },
-      ],
-    };
-
-    onAddTrip(newTrip);
-    setVoiceInputText('');
+  const createTrip = () => {
+    const from = origin.trim();
+    const to = destination.trim();
+    if (!from || !to) return;
+    onAddTrip({
+      id: `trip-${Date.now()}`, title: `${from} → ${to}`, origin: from, destination: to,
+      dates: dates.trim(), travelMode: '', factsCount: 0, readinessScore: 0,
+      stops: [], stages: [], resources: [], facts: [],
+    });
+    setOrigin('');
+    setDestination('');
+    setDates('');
     setVoiceModalVisible(false);
     setModalVisible(false);
-    Alert.alert('Voice Expedition Created', `Successfully parsed and added "${newTrip.title}" via voice command.`);
   };
 
   return (
@@ -160,13 +87,13 @@ export const Header: React.FC<Props> = ({
           activeOpacity={0.8}
         >
           <View style={styles.mountainIcon}>
-            <Text style={styles.mountainEmoji}>⛰️</Text>
+            <Mountain size={23} color={Colors.expeditionLime} strokeWidth={1.8} />
           </View>
-          <View>
+          <View style={{ flex: 1 }}>
             <View style={styles.brandTitleRow}>
               <Text style={styles.brandDeadZone}>DeadZone </Text>
               <Text style={styles.brandCoPilot}>Co-Pilot</Text>
-              <Text style={styles.tripPickerChevron}> ▼</Text>
+              <ChevronDown size={14} color={Colors.slateText} />
             </View>
             <Text style={styles.brandSubtitle} numberOfLines={1}>
               {currentTrip.title} • {currentTrip.dates}
@@ -175,12 +102,12 @@ export const Header: React.FC<Props> = ({
         </TouchableOpacity>
 
         <View style={styles.actionsRow}>
-          <TouchableOpacity style={styles.iconBtn} activeOpacity={0.7} onPress={handleBellPress}>
-            <Text style={styles.iconText}>🔔</Text>
-            <View style={styles.unreadDot} />
+          <TouchableOpacity style={styles.iconBtn} activeOpacity={0.7} onPress={handleBellPress} accessibilityLabel="Alerts" accessibilityRole="button">
+            <Bell size={20} color={Colors.lightText} strokeWidth={1.8} />
+
           </TouchableOpacity>
-          <TouchableOpacity style={styles.iconBtn} activeOpacity={0.7} onPress={handleSettingsPress}>
-            <Text style={styles.iconText}>⚙️</Text>
+          <TouchableOpacity style={styles.iconBtn} activeOpacity={0.7} onPress={handleSettingsPress} accessibilityLabel="Settings" accessibilityRole="button">
+            <Settings size={20} color={Colors.lightText} strokeWidth={1.8} />
           </TouchableOpacity>
         </View>
       </View>
@@ -194,16 +121,16 @@ export const Header: React.FC<Props> = ({
         <View style={styles.connLeft}>
           <View style={[styles.statusDot, { backgroundColor: connConfig.color }]} />
           <Text style={[styles.connLabel, { color: connConfig.color }]}>
-            {connConfig.label}
+            {simulation ? 'Preview · ' : ''}{connConfig.label}
           </Text>
         </View>
         <Text style={[styles.connActionText, { color: connConfig.color }]}>
-          Toggle 📶 ›
+          {simulation ? 'Change preview' : 'Preview offline'}
         </Text>
       </TouchableOpacity>
 
-      {/* Trip Selection Modal with Add Trip (Voice Mode) */}
-      <Modal visible={modalVisible} transparent animationType="fade">
+      {/* Trip Selection Modal with Add trip */}
+      <Modal visible={modalVisible && !voiceModalVisible} transparent animationType="fade" onRequestClose={() => setModalVisible(false)}>
         <TouchableOpacity
           style={styles.modalOverlay}
           activeOpacity={1}
@@ -246,110 +173,69 @@ export const Header: React.FC<Props> = ({
               onPress={() => setVoiceModalVisible(true)}
               activeOpacity={0.85}
             >
-              <Text style={styles.addVoiceTripText}>🎙️ + Add Trip (Voice Mode)</Text>
+              <Text style={styles.addVoiceTripText}> + Add trip</Text>
             </TouchableOpacity>
           </View>
         </TouchableOpacity>
       </Modal>
 
-      {/* Add Trip (Voice Mode) Modal */}
-      <Modal visible={voiceModalVisible} transparent animationType="fade">
-        <TouchableOpacity
-          style={styles.modalOverlay}
-          activeOpacity={1}
-          onPress={() => setVoiceModalVisible(false)}
-        >
-          <View style={styles.modalContent}>
-            <Text style={styles.modalTitle}>🎙️ Voice Expedition Creator</Text>
-            <Text style={styles.voiceSub}>
-              Dictate or tap a preset to instantly create and sync a new expedition route:
-            </Text>
-
-            <View style={styles.presetPhrases}>
-              {[
-                'Add trip from Srinagar to Leh',
-                'New trip Manali to Spiti Circuit',
-                'Leh to Nubra Valley Expedition',
-              ].map((phrase, idx) => (
-                <TouchableOpacity
-                  key={idx}
-                  style={styles.presetPhraseChip}
-                  onPress={() => handleParseVoiceTrip(phrase)}
-                >
-                  <Text style={styles.presetPhraseText}>🗣️ "{phrase}"</Text>
-                </TouchableOpacity>
-              ))}
-            </View>
-
-            <TextInput
-              style={styles.voiceInput}
-              placeholder="Or type voice command..."
-              placeholderTextColor={Colors.slateText}
-              value={voiceInputText}
-              onChangeText={setVoiceInputText}
-            />
-
-            <TouchableOpacity
-              style={styles.modalCloseAction}
-              onPress={() => handleParseVoiceTrip(voiceInputText)}
-            >
-              <Text style={styles.modalCloseActionText}>Parse & Create Trip 🚀</Text>
+      {/* Add trip Modal */}
+      <Modal visible={voiceModalVisible} transparent animationType="fade" onRequestClose={() => setVoiceModalVisible(false)}>
+        <View style={styles.modalOverlay}>
+          <ScrollView style={styles.modalContent} keyboardShouldPersistTaps="handled">
+            <Text style={styles.modalTitle}>Create a trip</Text>
+            <TextInput accessibilityLabel="Departure" style={styles.manualInput} placeholder="Departure" placeholderTextColor={Colors.slateText} value={origin} onChangeText={setOrigin} />
+            <TextInput accessibilityLabel="Destination" style={styles.manualInput} placeholder="Destination" placeholderTextColor={Colors.slateText} value={destination} onChangeText={setDestination} />
+            <TextInput accessibilityLabel="Dates (optional)" style={styles.manualInput} placeholder="Dates (optional)" placeholderTextColor={Colors.slateText} value={dates} onChangeText={setDates} />
+            <TouchableOpacity accessibilityRole="button" style={[styles.modalCloseAction, (!origin.trim() || !destination.trim()) && { opacity: 0.45 }]} disabled={!origin.trim() || !destination.trim()} onPress={createTrip}>
+              <Text style={styles.modalCloseActionText}>Create trip</Text>
             </TouchableOpacity>
-          </View>
-        </TouchableOpacity>
+            <TouchableOpacity accessibilityRole="button" style={styles.modalCloseAction} onPress={() => setVoiceModalVisible(false)}>
+              <Text style={styles.modalCloseActionText}>Cancel</Text>
+            </TouchableOpacity>
+          </ScrollView>
+        </View>
       </Modal>
 
-      {/* Expedition Alerts & Dead-Zone Radar Modal (🔔) */}
-      <Modal visible={alertsModalVisible} transparent animationType="fade">
+      {/* Saved expedition advisories Modal () */}
+      <Modal visible={alertsModalVisible} transparent animationType="fade" onRequestClose={() => setAlertsModalVisible(false)}>
         <TouchableOpacity
           style={styles.modalOverlay}
           activeOpacity={1}
           onPress={() => setAlertsModalVisible(false)}
         >
           <View style={styles.modalContent}>
-            <Text style={styles.modalTitle}>🔔 Expedition Alerts & Dead-Zone Radar</Text>
-            <View style={{ gap: 10, marginBottom: 16 }}>
-              <View style={styles.alertCard}>
-                <Text style={styles.alertTitle}>⛽ Approaching Tandi Last Fuel</Text>
-                <Text style={styles.alertSub}>km 110 from Manali • Absolute last fuel station for 365 km.</Text>
-              </View>
-              <View style={styles.alertCard}>
-                <Text style={styles.alertTitle}>⛰️ Gata Loops 21 Hairpin Bends Ahead</Text>
-                <Text style={styles.alertSub}>Steep switchbacks at 4,190m. Check engine temp & brakes.</Text>
-              </View>
-              <View style={styles.alertCard}>
-                <Text style={styles.alertTitle}>⚠️ Sarchu Dead-Zone Entry</Text>
-                <Text style={styles.alertSub}>Cellular signal terminates. Offline Gemini Nano Vault active.</Text>
-              </View>
-              <View style={styles.alertCard}>
-                <Text style={styles.alertTitle}>📸 Suraj Tal Emerald Lake Viewpoint</Text>
-                <Text style={styles.alertSub}>Golden hour photo stop approaching near Baralacha La summit.</Text>
-              </View>
-            </View>
+            <Text style={styles.modalTitle}> Saved expedition advisories</Text>
+            <ScrollView style={{ maxHeight: 330 }}>
+              {currentTrip.facts.filter(fact => ['FUEL', 'ROUTE', 'MEDICAL'].includes(fact.category)).map(fact => (
+                <View style={styles.alertCard} key={fact.id}><Text style={styles.alertTitle}>{fact.title}</Text><Text style={styles.alertSub}>{fact.text}</Text></View>
+              ))}
+              {!currentTrip.facts.some(fact => ['FUEL', 'ROUTE', 'MEDICAL'].includes(fact.category)) && <Text style={styles.alertSub}>No advisories saved for this trip.</Text>}
+            </ScrollView>
             <TouchableOpacity
               style={styles.modalCloseAction}
               onPress={() => setAlertsModalVisible(false)}
             >
-              <Text style={styles.modalCloseActionText}>Close Radar</Text>
+              <Text style={styles.modalCloseActionText}>Close</Text>
             </TouchableOpacity>
           </View>
         </TouchableOpacity>
       </Modal>
 
-      {/* Co-Pilot Settings Modal (⚙️) */}
-      <Modal visible={settingsModalVisible} transparent animationType="fade">
+      {/* Co-Pilot Settings Modal () */}
+      <Modal visible={settingsModalVisible} transparent animationType="fade" onRequestClose={() => setSettingsModalVisible(false)}>
         <TouchableOpacity
           style={styles.modalOverlay}
           activeOpacity={1}
           onPress={() => setSettingsModalVisible(false)}
         >
           <View style={styles.modalContent}>
-            <Text style={styles.modalTitle}>⚙️ Co-Pilot Settings & Diagnostics</Text>
+            <Text style={styles.modalTitle}> Co-Pilot Settings & Diagnostics</Text>
             <View style={{ gap: 14, marginBottom: 18 }}>
               <View style={styles.settingRow}>
                 <View>
                   <Text style={styles.settingLabel}>Sound Alerts & Chimes</Text>
-                  <Text style={styles.settingSub}>Play audio cues for dead-zone & fuel warnings</Text>
+                  <Text style={styles.settingSub}>Show expedition alert prompts</Text>
                 </View>
                 <Switch
                   value={soundOn}
@@ -363,15 +249,15 @@ export const Header: React.FC<Props> = ({
 
               <TouchableOpacity
                 style={styles.testSoundBtn}
-                onPress={() => playAlertChime('Test Alert Sound Chime')}
+                onPress={() => playAlertChime('Test alert prompt')}
               >
-                <Text style={styles.testSoundText}>🔊 Test Alert Sound Chime</Text>
+                <Text style={styles.testSoundText}> Test alert prompt</Text>
               </TouchableOpacity>
 
               <View style={styles.settingInfoBox}>
-                <Text style={styles.settingInfoText}>• Offline Map Tiles: Pre-cached (OpenTopoMap & OSM)</Text>
-                <Text style={styles.settingInfoText}>• AI Engine: Firebase AI Logic + Gemini Nano</Text>
-                <Text style={styles.settingInfoText}>• App Check: Verified & Secured</Text>
+                <Text style={styles.settingInfoText}>Offline map tile coverage is unavailable.</Text>
+                <Text style={styles.settingInfoText}>Assistant: built-in trip references</Text>
+                <Text style={styles.settingInfoText}>App Check: unverified in this build</Text>
               </View>
             </View>
 
@@ -389,6 +275,7 @@ export const Header: React.FC<Props> = ({
 };
 
 const styles = StyleSheet.create({
+  manualInput: { minHeight: 48, paddingHorizontal: 12, color: Colors.lightText, backgroundColor: Colors.navy900, borderRadius: 8, marginBottom: 8 },
   container: {
     paddingHorizontal: 16,
     paddingTop: 10,

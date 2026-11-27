@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import {
   View,
   Text,
@@ -9,8 +9,10 @@ import {
   Modal,
   Alert,
 } from 'react-native';
+import { X, AlertTriangle, Bed, Car, Check, ChevronDown, ChevronUp, FileText, Fuel, LibraryBig, Map, Search, Stethoscope } from 'lucide-react-native';
 import { GutterTheme } from '../theme/gradients';
 import { Trip, TripFact } from '../types';
+import { readTripNotes, writeTripNotes } from '../services/expeditionStorage';
 import { GradientSurface } from '../components/GradientSurface';
 
 interface Props {
@@ -22,13 +24,29 @@ export const PackScreen: React.FC<Props> = ({ trip, onAskAi }) => {
   const [selectedCategory, setSelectedCategory] = useState<string>('ALL');
   const [searchQuery, setSearchQuery] = useState('');
   const [customFacts, setCustomFacts] = useState<TripFact[]>([]);
+  const [notesReady, setNotesReady] = useState(false);
+  const [savingNote, setSavingNote] = useState(false);
+  const [noteError, setNoteError] = useState<string | null>(null);
+  useEffect(() => {
+    let active = true;
+    readTripNotes(trip.id).then(notes => {
+      if (!active) return;
+      setCustomFacts(notes);
+      setNotesReady(true);
+    }).catch(() => {
+      if (active) setNoteError('Saved notes could not be opened.');
+    });
+    return () => { active = false; };
+  }, [trip.id]);
   const [isAddModalVisible, setIsAddModalVisible] = useState(false);
   const [newTitle, setNewTitle] = useState('');
   const [newCategory] = useState<'FUEL' | 'MEDICAL' | 'ROUTE' | 'HOTEL' | 'TRANSPORT' | 'NOTES'>('NOTES');
   const [newText, setNewText] = useState('');
+  const [expanded, setExpanded] = useState<Record<string, boolean>>({});
   const [checkedItems, setCheckedItems] = useState<Record<string, boolean>>({});
 
-  const categories = ['ALL', 'FUEL', 'MEDICAL', 'ROUTE', 'HOTEL', 'TRANSPORT', 'NOTES'];
+  const categoryIcons = { ALL: LibraryBig, FUEL: Fuel, MEDICAL: Stethoscope, ROUTE: Map, HOTEL: Bed, TRANSPORT: Car, NOTES: FileText };
+  const categories = ['ALL', 'FUEL', 'MEDICAL', 'ROUTE', 'HOTEL', 'TRANSPORT', 'NOTES'] as const;
 
   const allFacts = [...trip.facts, ...customFacts];
 
@@ -40,7 +58,8 @@ export const PackScreen: React.FC<Props> = ({ trip, onAskAi }) => {
     return matchesCategory && matchesQuery;
   });
 
-  const handleAddFact = () => {
+  const handleAddFact = async () => {
+    if (savingNote || !notesReady) return;
     if (!newTitle.trim() || !newText.trim()) {
       Alert.alert('Missing Fields', 'Please enter both a title and details for your offline note.');
       return;
@@ -53,11 +72,20 @@ export const PackScreen: React.FC<Props> = ({ trip, onAskAi }) => {
       text: newText.trim(),
     };
 
-    setCustomFacts((prev) => [fact, ...prev]);
-    setNewTitle('');
-    setNewText('');
-    setIsAddModalVisible(false);
-    Alert.alert('Saved to Offline Vault', 'New offline fact successfully encrypted and stored locally.');
+    setSavingNote(true);
+    setNoteError(null);
+    try {
+      const updated = [fact, ...customFacts];
+      await writeTripNotes(trip.id, updated);
+      setCustomFacts(updated);
+      setNewTitle('');
+      setNewText('');
+      setIsAddModalVisible(false);
+    } catch {
+      setNoteError('The note could not be saved. Try again.');
+    } finally {
+      setSavingNote(false);
+    }
   };
 
   const toggleCheck = (id: string) => {
@@ -70,48 +98,38 @@ export const PackScreen: React.FC<Props> = ({ trip, onAskAi }) => {
       <GradientSurface style={styles.vaultCard}>
         <View style={styles.vaultHeader}>
           <View style={styles.vaultIconBadge}>
-            <Text style={styles.vaultIcon}>🛡️</Text>
+            <LibraryBig size={22} color={GutterTheme.lime} />
           </View>
           <View style={styles.vaultHeaderInfo}>
-            <Text style={styles.vaultTitle}>Verified Offline Vault</Text>
+            <Text style={styles.vaultTitle}>Travel Pack</Text>
             <Text style={styles.vaultSub}>
-              {allFacts.length} facts encrypted & cached on-device (SQLite / Room DB)
+              {allFacts.length} available references
             </Text>
           </View>
           <TouchableOpacity
             style={styles.addNoteBtn}
-            onPress={() => setIsAddModalVisible(true)}
+            disabled={!notesReady} onPress={() => setIsAddModalVisible(true)}
             activeOpacity={0.8}
           >
             <Text style={styles.addNoteBtnText}>+ Add Note</Text>
           </TouchableOpacity>
         </View>
 
-        <View style={styles.vaultMetaRow}>
-          <View style={styles.vaultMetaItem}>
-            <Text style={styles.vaultMetaLabel}>Storage Protocol</Text>
-            <Text style={styles.vaultMetaValue}>Encrypted SQLite</Text>
-          </View>
-          <View style={styles.vaultMetaItem}>
-            <Text style={styles.vaultMetaLabel}>Integrity Status</Text>
-            <Text style={[styles.vaultMetaValue, { color: GutterTheme.emeraldTeal }]}>100% Verified</Text>
-          </View>
-        </View>
       </GradientSurface>
 
-      {/* 2. OFFLINE SEARCH */}
+      {noteError && <Text accessibilityLiveRegion="polite" style={styles.factBody}>{noteError}</Text>}
       <View style={styles.searchBar}>
-        <Text style={styles.searchIcon}>🔍</Text>
+        <Search size={18} color={GutterTheme.textMuted} />
         <TextInput
           style={styles.searchInput}
-          placeholder="Search offline pack vault..."
+          placeholder="Search trip references"
           placeholderTextColor={GutterTheme.textMuted}
           value={searchQuery}
           onChangeText={setSearchQuery}
         />
         {searchQuery.length > 0 && (
           <TouchableOpacity onPress={() => setSearchQuery('')} style={styles.searchClearBtn}>
-            <Text style={styles.searchClearText}>✕</Text>
+            <X size={17} color="#A3AFBD" />
           </TouchableOpacity>
         )}
       </View>
@@ -125,6 +143,7 @@ export const PackScreen: React.FC<Props> = ({ trip, onAskAi }) => {
       >
         {categories.map((cat) => {
           const isSelected = selectedCategory === cat;
+          const Icon = categoryIcons[cat];
           return (
             <TouchableOpacity
               key={cat}
@@ -132,6 +151,7 @@ export const PackScreen: React.FC<Props> = ({ trip, onAskAi }) => {
               onPress={() => setSelectedCategory(cat)}
               activeOpacity={0.8}
             >
+              <Icon size={15} color={isSelected ? GutterTheme.lime : GutterTheme.textMuted} />
               <Text style={[styles.catPillText, isSelected && styles.catPillTextActive]}>
                 {cat}
               </Text>
@@ -142,8 +162,10 @@ export const PackScreen: React.FC<Props> = ({ trip, onAskAi }) => {
 
       {/* 4. FACTS LIST */}
       <View style={styles.factsContainer}>
+        {filteredFacts.length === 0 && <Text style={styles.factBody}>No references match your search.</Text>}
         {filteredFacts.map((fact) => {
           const isChecked = Boolean(checkedItems[fact.id]);
+          const isExpanded = Boolean(expanded[fact.id]);
           return (
             <GradientSurface key={fact.id} style={styles.factCard}>
               <View style={styles.factHeader}>
@@ -159,7 +181,7 @@ export const PackScreen: React.FC<Props> = ({ trip, onAskAi }) => {
                     style={[styles.checkbox, isChecked && styles.checkboxChecked]}
                     onPress={() => toggleCheck(fact.id)}
                   >
-                    <Text style={styles.checkmark}>{isChecked ? '✓' : ''}</Text>
+                    {isChecked && <Check size={15} color={GutterTheme.textDark} />}
                   </TouchableOpacity>
                 </View>
               </View>
@@ -167,13 +189,16 @@ export const PackScreen: React.FC<Props> = ({ trip, onAskAi }) => {
               <Text style={[styles.factTitle, isChecked && styles.factTitleChecked]}>
                 {fact.title}
               </Text>
-              <Text style={styles.factBody}>{fact.text}</Text>
+              <TouchableOpacity accessibilityRole="button" accessibilityState={{ expanded: isExpanded }} style={{ minHeight: 44, flexDirection: 'row', gap: 8, alignItems: 'center' }} onPress={() => setExpanded(previous => ({ ...previous, [fact.id]: !isExpanded }))}>
+                {isExpanded ? <ChevronUp size={16} color={GutterTheme.textMuted} /> : <ChevronDown size={16} color={GutterTheme.textMuted} />}<Text style={styles.factBody}>{isExpanded ? 'Hide details' : 'Read details'}</Text>
+              </TouchableOpacity>
+              {isExpanded && <Text selectable style={styles.factBody}>{fact.text}</Text>}
 
               <TouchableOpacity
                 style={styles.askFactBtn}
                 onPress={() => onAskAi(`Tell me more about ${fact.title} along ${trip.title}`)}
               >
-                <Text style={styles.askFactText}>✨ Ask Travel AI about this →</Text>
+                <Text style={styles.askFactText}> Ask Travel AI about this →</Text>
               </TouchableOpacity>
             </GradientSurface>
           );
@@ -181,9 +206,9 @@ export const PackScreen: React.FC<Props> = ({ trip, onAskAi }) => {
       </View>
 
       {/* 5. OFFICIAL RESCUE PROTOCOLS CARD */}
-      <GradientSurface variant="danger" style={styles.emergencyCard}>
+      {trip.id === 'manali-leh-2026' && <GradientSurface variant="danger" style={styles.emergencyCard}>
         <View style={styles.emergencyHeader}>
-          <Text style={styles.emergencyIcon}>🚨</Text>
+          <AlertTriangle size={20} color={GutterTheme.terracotta} />
           <Text style={styles.emergencyTitle}>Official Himalayan Rescue Protocols</Text>
         </View>
         <Text style={styles.emergencyBody}>
@@ -196,7 +221,7 @@ export const PackScreen: React.FC<Props> = ({ trip, onAskAi }) => {
         >
           <Text style={styles.emergencyActionText}>View Rescue Contact Directory</Text>
         </TouchableOpacity>
-      </GradientSurface>
+      </GradientSurface>}
 
       {/* ADD NOTE MODAL */}
       <Modal visible={isAddModalVisible} transparent animationType="fade">
@@ -206,7 +231,7 @@ export const PackScreen: React.FC<Props> = ({ trip, onAskAi }) => {
           onPress={() => setIsAddModalVisible(false)}
         >
           <View style={styles.modalCard}>
-            <Text style={styles.modalTitle}>Add Offline Vault Fact</Text>
+            <Text style={styles.modalTitle}>Add note</Text>{noteError && <Text accessibilityLiveRegion="polite" style={styles.factBody}>{noteError}</Text>}
 
             <TextInput
               style={styles.modalInput}
@@ -235,9 +260,9 @@ export const PackScreen: React.FC<Props> = ({ trip, onAskAi }) => {
 
               <TouchableOpacity
                 style={styles.modalSaveBtn}
-                onPress={handleAddFact}
+                disabled={savingNote} onPress={() => void handleAddFact()}
               >
-                <Text style={styles.modalSaveText}>Save to Vault</Text>
+                <Text style={styles.modalSaveText}>{savingNote ? 'Saving…' : 'Save note'}</Text>
               </TouchableOpacity>
             </View>
           </View>
@@ -360,6 +385,7 @@ const styles = StyleSheet.create({
     gap: 8,
   },
   catPill: {
+    flexDirection: 'row', alignItems: 'center', gap: 6, minHeight: 44,
     backgroundColor: GutterTheme.cardBg,
     borderRadius: 16,
     paddingHorizontal: 14,

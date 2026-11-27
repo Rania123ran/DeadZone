@@ -56,46 +56,46 @@ export const GradientSurface: React.FC<Props> = ({
 const styles = StyleSheet.create({
   cardSurface: {
     backgroundColor: Colors.cardBg,
-    borderRadius: 20,
+    borderRadius: 12,
     borderWidth: 1,
     borderColor: Colors.cardBorder,
     padding: 16,
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.35,
-    shadowRadius: 8,
-    elevation: 5,
+
+
+
+
+
   },
   heroSurface: {
     backgroundColor: Colors.navy700,
-    borderRadius: 24,
+    borderRadius: 12,
     borderWidth: 1.5,
     borderColor: Colors.cardBorder,
     padding: 20,
-    shadowColor: Colors.expeditionLime,
-    shadowOffset: { width: 0, height: 6 },
-    shadowOpacity: 0.2,
-    shadowRadius: 12,
-    elevation: 8,
+
+
+
+
+
     overflow: 'hidden',
   },
   interactiveSurface: {
     backgroundColor: '#132136',
-    borderRadius: 16,
+    borderRadius: 12,
     borderWidth: 1,
     borderColor: 'rgba(56, 189, 248, 0.25)',
     padding: 14,
   },
   dangerSurface: {
     backgroundColor: Colors.redBg,
-    borderRadius: 16,
+    borderRadius: 12,
     borderWidth: 1,
     borderColor: Colors.redError,
     padding: 16,
   },
   pillSurface: {
     backgroundColor: Colors.expeditionLimeDark,
-    borderRadius: 14,
+    borderRadius: 12,
     borderWidth: 1,
     borderColor: Colors.expeditionLime,
     paddingHorizontal: 12,
@@ -103,14 +103,14 @@ const styles = StyleSheet.create({
   },
   skySurface: {
     backgroundColor: Colors.skyBlueBg,
-    borderRadius: 16,
+    borderRadius: 12,
     borderWidth: 1,
     borderColor: Colors.skyBlue,
     padding: 14,
   },
   amberSurface: {
     backgroundColor: Colors.amberBg,
-    borderRadius: 16,
+    borderRadius: 12,
     borderWidth: 1,
     borderColor: Colors.amberWarning,
     padding: 14,
