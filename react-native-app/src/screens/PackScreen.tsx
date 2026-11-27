@@ -40,7 +40,6 @@ export const PackScreen: React.FC<Props> = ({ trip, onAskAi }) => {
   }, [trip.id]);
   const [isAddModalVisible, setIsAddModalVisible] = useState(false);
   const [newTitle, setNewTitle] = useState('');
-  const [newCategory] = useState<'FUEL' | 'MEDICAL' | 'ROUTE' | 'HOTEL' | 'TRANSPORT' | 'NOTES'>('NOTES');
   const [newText, setNewText] = useState('');
   const [expanded, setExpanded] = useState<Record<string, boolean>>({});
   const [checkedItems, setCheckedItems] = useState<Record<string, boolean>>({});
@@ -68,7 +67,7 @@ export const PackScreen: React.FC<Props> = ({ trip, onAskAi }) => {
     const fact: TripFact = {
       id: `custom-${Date.now()}`,
       title: newTitle.trim(),
-      category: newCategory,
+      category: 'NOTES',
       text: newText.trim(),
     };
 
@@ -115,6 +114,26 @@ export const PackScreen: React.FC<Props> = ({ trip, onAskAi }) => {
           </TouchableOpacity>
         </View>
 
+      </GradientSurface>
+
+      {/* 2. EMERGENCY / SETTINGS CARD - DYNAMIC FOR ALL TRIPS */}
+      <GradientSurface variant="danger" style={styles.emergencyCardCompact}>
+        <View style={styles.emergencyHeaderCompact}>
+          <AlertTriangle size={18} color={GutterTheme.terracotta} />
+          <Text style={styles.emergencyTitleCompact}>Expedition Dead-Zone Radar & Alerts</Text>
+        </View>
+        <TouchableOpacity
+          style={styles.emergencyActionBtnCompact}
+          onPress={() => {
+            const emergencyFacts = trip.facts.filter(f => /emergency|rescue|helpline|police|hospital/i.test(f.title + ' ' + f.text));
+            const alertText = emergencyFacts.length > 0
+              ? emergencyFacts.map(f => `${f.title}:\n${f.text}`).join('\n\n')
+              : `Emergency Directory for ${trip.title}:\nRegional Emergency Hotline: 112 / Rescue Dispatch Service.`;
+            Alert.alert('Rescue Directory', alertText);
+          }}
+        >
+          <Text style={styles.emergencyActionTextCompact}>View Rescue Directory</Text>
+        </TouchableOpacity>
       </GradientSurface>
 
       {noteError && <Text accessibilityLiveRegion="polite" style={styles.factBody}>{noteError}</Text>}
@@ -204,24 +223,6 @@ export const PackScreen: React.FC<Props> = ({ trip, onAskAi }) => {
           );
         })}
       </View>
-
-      {/* 5. OFFICIAL RESCUE PROTOCOLS CARD */}
-      {trip.id === 'manali-leh-2026' && <GradientSurface variant="danger" style={styles.emergencyCard}>
-        <View style={styles.emergencyHeader}>
-          <AlertTriangle size={20} color={GutterTheme.terracotta} />
-          <Text style={styles.emergencyTitle}>Official Himalayan Rescue Protocols</Text>
-        </View>
-        <Text style={styles.emergencyBody}>
-          Project Deepak (Border Roads Organisation) operates heavy snow cutters and medical recovery
-          units from Koksar, Stingri, and Sarchu bases.
-        </Text>
-        <TouchableOpacity
-          style={styles.emergencyActionBtn}
-          onPress={() => Alert.alert('Rescue Hotlines', 'Project Deepak: 01902-252251\nLadakh Police: 112')}
-        >
-          <Text style={styles.emergencyActionText}>View Rescue Contact Directory</Text>
-        </TouchableOpacity>
-      </GradientSurface>}
 
       {/* ADD NOTE MODAL */}
       <Modal visible={isAddModalVisible} transparent animationType="fade">
@@ -487,36 +488,37 @@ const styles = StyleSheet.create({
     color: GutterTheme.emeraldTeal,
     fontWeight: '900',
   },
-  emergencyCard: {},
-  emergencyHeader: {
+  emergencyCardCompact: {
+    padding: 12,
+    marginBottom: 14,
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    borderRadius: 16,
+  },
+  emergencyHeaderCompact: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 8,
-    marginBottom: 6,
+    flex: 1,
   },
-  emergencyIcon: {
-    fontSize: 16,
-  },
-  emergencyTitle: {
-    fontSize: 13,
-    fontWeight: '900',
+  emergencyTitleCompact: {
+    fontSize: 12,
+    fontWeight: '800',
     color: GutterTheme.terracotta,
+    flexShrink: 1,
   },
-  emergencyBody: {
-    fontSize: 11,
-    color: GutterTheme.textLight,
-    lineHeight: 17,
-    marginBottom: 10,
+  emergencyActionBtnCompact: {
+    backgroundColor: 'rgba(239, 68, 68, 0.1)',
+    paddingHorizontal: 12,
+    paddingVertical: 6,
+    borderRadius: 8,
+    borderWidth: 1,
+    borderColor: 'rgba(239, 68, 68, 0.3)',
   },
-  emergencyActionBtn: {
-    backgroundColor: GutterTheme.terracotta,
-    paddingVertical: 9,
-    borderRadius: 10,
-    alignItems: 'center',
-  },
-  emergencyActionText: {
-    color: GutterTheme.textLight,
-    fontSize: 11,
+  emergencyActionTextCompact: {
+    color: GutterTheme.terracotta,
+    fontSize: 10,
     fontWeight: '900',
   },
   modalOverlay: {

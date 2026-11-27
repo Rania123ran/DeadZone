@@ -6,6 +6,7 @@ import { Colors } from './src/theme/colors';
 import { TRIPS } from './src/data/tripsData';
 import { AppTab, ConnectivityState, Trip, ChatMessage, RouteCoordinate } from './src/types';
 import { readExpeditions, writeExpeditions } from './src/services/expeditionStorage';
+import { createDynamicTrip } from './src/services/tripGeneratorService';
 import { Header } from './src/components/Header';
 import { BottomNav } from './src/components/BottomNav';
 import { HomeScreen } from './src/screens/HomeScreen';
@@ -37,17 +38,66 @@ function ExpeditionApp() {
   useEffect(() => {
     let active = true;
     readExpeditions().then(saved => {
-      if (!active || !saved) return;
-      const all = [...saved.trips, ...TRIPS];
-      setAvailableTrips(all);
-      setCurrentTrip(all.find(trip => trip.id === saved.selectedId) ?? TRIPS[0]);
+      if (!active) return;
+      let allTrips = TRIPS;
+      let selectedId = TRIPS[0].id;
+      if (saved && saved.trips && saved.trips.length > 0) {
+        allTrips = [...saved.trips, ...TRIPS];
+        selectedId = saved.selectedId || saved.trips[0].id;
+      }
+      setAvailableTrips(allTrips);
+      const sel = allTrips.find(t => t.id === selectedId) ?? allTrips[0];
+      setCurrentTrip(sel);
+      setLoaded(true);
+
+      // Asynchronously heal any legacy trips in the background without blocking initial load
+      void (async () => {
+        if (!saved || !saved.trips) return;
+        let needsUpdate = false;
+        const healedTrips = await Promise.all(saved.trips.map(async trip => {
+          if (!trip.stops || trip.stops.length === 0 || !trip.resources || trip.resources.length === 0) {
+            try {
+              needsUpdate = true;
+              const healed = await createDynamicTrip(trip.origin || 'Interlaken', trip.destination || 'Andermatt', trip.dates);
+              return { ...healed, id: trip.id };
+            } catch {
+              return trip;
+            }
+          }
+          return trip;
+        }));
+
+        if (needsUpdate && active) {
+          const newAll = [...healedTrips, ...TRIPS];
+          setAvailableTrips(newAll);
+          const newSel = newAll.find(t => t.id === selectedId) ?? newAll[0];
+          setCurrentTrip(newSel);
+        }
+      })();
     }).catch(() => {
-      if (active) setStorageAvailable(false);
-    }).finally(() => {
-      if (active) setLoaded(true);
+      if (active) {
+        setStorageAvailable(false);
+        setLoaded(true);
+      }
     });
     return () => { active = false; };
   }, []);
+
+  const handleSelectTrip = (trip: Trip) => {
+    setMapFocus(null);
+    setCurrentTrip(trip);
+
+    if (!trip.stops || trip.stops.length === 0 || !trip.resources || trip.resources.length === 0) {
+      void (async () => {
+        try {
+          const healed = await createDynamicTrip(trip.origin || 'Interlaken', trip.destination || 'Andermatt', trip.dates);
+          const updatedTrip = { ...healed, id: trip.id };
+          setAvailableTrips(prev => prev.map(t => t.id === trip.id ? updatedTrip : t));
+          setCurrentTrip(updatedTrip);
+        } catch {}
+      })();
+    }
+  };
 
   useEffect(() => {
     if (!loaded || !storageAvailable) return;
@@ -89,7 +139,7 @@ function ExpeditionApp() {
               <Header
                 currentTrip={currentTrip}
                 availableTrips={availableTrips}
-                onSelectTrip={(t) => { setMapFocus(null); setCurrentTrip(t); }}
+                onSelectTrip={handleSelectTrip}
                 onAddTrip={handleAddTrip}
                 connectivity={effectiveConnectivity}
                 onToggleConnectivity={toggleConnectivity} simulation={simulation !== null}
@@ -102,7 +152,7 @@ function ExpeditionApp() {
                 <HomeScreen
                   trip={currentTrip}
                   availableTrips={availableTrips}
-                  onSelectTrip={(t) => { setMapFocus(null); setCurrentTrip(t); }}
+                  onSelectTrip={handleSelectTrip}
                   onAddTrip={handleAddTrip}
                   connectivity={effectiveConnectivity}
                   onNavigateTab={setCurrentTab}

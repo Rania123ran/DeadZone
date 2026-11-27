@@ -6,11 +6,15 @@
     "start": "react-native start",
     "android": "react-native run-android",
     "ios": "react-native run-ios",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "postinstall": "patch-package"
   },
   "dependencies": {
     "@react-native-async-storage/async-storage": "2.1.0",
     "@react-native-community/netinfo": "11.4.1",
+    "@react-native-firebase/ai": "^27.2.0",
+    "@react-native-firebase/app": "^27.2.0",
+    "@react-native-firebase/app-check": "^27.2.0",
     "lucide-react-native": "0.468.0",
     "react": "^18.3.1",
     "react-native": "^0.76.5",
@@ -25,6 +29,7 @@
     "@react-native/metro-config": "^0.76.5",
     "@types/react": "^18.3.32",
     "@types/react-native": "^0.72.8",
+    "patch-package": "^8.0.1",
     "typescript": "^5.9.3"
   }
 }

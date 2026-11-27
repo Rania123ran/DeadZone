@@ -7,7 +7,6 @@ import {
   TouchableOpacity,
   TextInput,
   Modal,
-  useWindowDimensions,
 } from 'react-native';
 import { X, Camera, Fuel, Mountain, Plus, Search } from 'lucide-react-native';
 import { Colors } from '../theme/colors';
@@ -46,9 +45,6 @@ export const RouteScreen: React.FC<Props> = ({ trip, connectivity, onAskAi, focu
   const [cameraMode, setCameraMode] = useState<'NAVIGATE' | 'OVERVIEW'>('NAVIGATE');
   const [targetStopIndex, setTargetStopIndex] = useState<number>(0);
   const [travelMode, setTravelMode] = useState<TravelMode>('car');
-
-  const { width, height } = useWindowDimensions();
-  const isLandscape = width > height;
 
   const cumulativeStageDistances = useMemo(() => {
     let acc = 0;
@@ -261,8 +257,12 @@ export const RouteScreen: React.FC<Props> = ({ trip, connectivity, onAskAi, focu
         {drawerTab === 'photos' &&
           photoSpots.map((spot) => {
             const isGhat = spot.category === 'GHAT';
+            const isSelected = selectedWaypointId === spot.id;
             return (
-              <GradientSurface key={spot.id} style={styles.resCard}>
+              <GradientSurface
+                key={spot.id}
+                style={[styles.resCard, isSelected && styles.resCardSelected]}
+              >
                 <View
                   style={[
                     styles.resIconBox,
@@ -271,18 +271,26 @@ export const RouteScreen: React.FC<Props> = ({ trip, connectivity, onAskAi, focu
                 >
                   {isGhat ? <Mountain size={18} color={Colors.slateText} /> : <Camera size={18} color={Colors.slateText} />}
                 </View>
-                <View style={styles.resInfo}>
+                <TouchableOpacity style={styles.resInfo} activeOpacity={0.8} onPress={() => setSelectedWaypointId(spot.id)}>
                   <Text style={styles.resName}>{spot.name}</Text>
                   <Text style={styles.resMeta}>
                     {spot.category} • Elev: {spot.elevationMeters ?? 'High'}m • {spot.description || 'Scenic viewpoint.'}
                   </Text>
-                </View>
-                <TouchableOpacity
-                  style={styles.resMapBtn}
-                  onPress={() => onAskAi(`Tell me about ${spot.name} along ${trip.title}`)}
-                >
-                  <Text style={styles.resMapText}> Ask AI</Text>
                 </TouchableOpacity>
+                <View style={{ flexDirection: 'row', gap: 6 }}>
+                  <TouchableOpacity
+                    style={styles.resMapBtn}
+                    onPress={() => setSelectedWaypointId(spot.id)}
+                  >
+                    <Text style={styles.resMapText}>Focus</Text>
+                  </TouchableOpacity>
+                  <TouchableOpacity
+                    style={styles.resMapBtn}
+                    onPress={() => onAskAi(`Tell me about ${spot.name} along ${trip.title}`)}
+                  >
+                    <Text style={styles.resMapText}>Ask AI</Text>
+                  </TouchableOpacity>
+                </View>
               </GradientSurface>
             );
           })}

@@ -5,6 +5,7 @@ import { Colors } from '../theme/colors';
 import { GutterTheme } from '../theme/gradients';
 import { Trip, ConnectivityState } from '../types';
 import { playAlertChime, getSoundEnabled, setSoundEnabled } from '../services/soundService';
+import { createDynamicTrip } from '../services/tripGeneratorService';
 
 interface Props {
   currentTrip: Trip;
@@ -57,24 +58,30 @@ export const Header: React.FC<Props> = ({
     setAlertsModalVisible(true);
   };
 
+  const [creating, setCreating] = useState(false);
+
   const handleSettingsPress = () => {
     setSettingsModalVisible(true);
   };
 
-  const createTrip = () => {
+  const createTrip = async () => {
     const from = origin.trim();
     const to = destination.trim();
-    if (!from || !to) return;
-    onAddTrip({
-      id: `trip-${Date.now()}`, title: `${from} → ${to}`, origin: from, destination: to,
-      dates: dates.trim(), travelMode: '', factsCount: 0, readinessScore: 0,
-      stops: [], stages: [], resources: [], facts: [],
-    });
-    setOrigin('');
-    setDestination('');
-    setDates('');
-    setVoiceModalVisible(false);
-    setModalVisible(false);
+    if (!from || !to || creating) return;
+    setCreating(true);
+    try {
+      const newTrip = await createDynamicTrip(from, to, dates);
+      onAddTrip(newTrip);
+      setOrigin('');
+      setDestination('');
+      setDates('');
+      setVoiceModalVisible(false);
+      setModalVisible(false);
+    } catch (e) {
+      console.warn('Error creating trip:', e);
+    } finally {
+      setCreating(false);
+    }
   };
 
   return (
@@ -187,8 +194,8 @@ export const Header: React.FC<Props> = ({
             <TextInput accessibilityLabel="Departure" style={styles.manualInput} placeholder="Departure" placeholderTextColor={Colors.slateText} value={origin} onChangeText={setOrigin} />
             <TextInput accessibilityLabel="Destination" style={styles.manualInput} placeholder="Destination" placeholderTextColor={Colors.slateText} value={destination} onChangeText={setDestination} />
             <TextInput accessibilityLabel="Dates (optional)" style={styles.manualInput} placeholder="Dates (optional)" placeholderTextColor={Colors.slateText} value={dates} onChangeText={setDates} />
-            <TouchableOpacity accessibilityRole="button" style={[styles.modalCloseAction, (!origin.trim() || !destination.trim()) && { opacity: 0.45 }]} disabled={!origin.trim() || !destination.trim()} onPress={createTrip}>
-              <Text style={styles.modalCloseActionText}>Create trip</Text>
+            <TouchableOpacity accessibilityRole="button" style={[styles.modalCloseAction, (!origin.trim() || !destination.trim() || creating) && { opacity: 0.45 }]} disabled={!origin.trim() || !destination.trim() || creating} onPress={createTrip}>
+              <Text style={styles.modalCloseActionText}>{creating ? 'Generating Pack & Map…' : 'Create trip'}</Text>
             </TouchableOpacity>
             <TouchableOpacity accessibilityRole="button" style={styles.modalCloseAction} onPress={() => setVoiceModalVisible(false)}>
               <Text style={styles.modalCloseActionText}>Cancel</Text>

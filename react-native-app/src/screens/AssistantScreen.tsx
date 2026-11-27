@@ -35,8 +35,10 @@ export function AssistantScreen({ trip, connectivity, simulation, draftQuestion,
 
   useEffect(() => {
     if (!draftQuestion) return;
+    const textToSend = draftQuestion;
     setInput(draftQuestion);
     onDraftConsumed();
+    void send(textToSend);
   }, [draftQuestion, onDraftConsumed]);
 
   async function send(question = input) {
@@ -56,6 +58,12 @@ export function AssistantScreen({ trip, connectivity, simulation, draftQuestion,
       setBusy(false);
     }
   }
+
+  const filteredSuggestions = suggestions.filter(([label, query]) => {
+    const lowerInput = input.trim().toLowerCase();
+    if (!lowerInput) return true;
+    return label.toLowerCase().includes(lowerInput) || query.toLowerCase().includes(lowerInput);
+  });
 
   return (
     <KeyboardAvoidingView style={styles.root} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
@@ -101,9 +109,17 @@ export function AssistantScreen({ trip, connectivity, simulation, draftQuestion,
         {busy && <View accessibilityLiveRegion="polite" style={styles.inline}><ActivityIndicator size="small" color={Colors.expeditionLime} /><Text style={Type.body}>Reading trip references…</Text></View>}
         {error && <Pressable accessibilityRole="button" style={styles.inline} onPress={() => void send(lastQuestion.current)}><RotateCcw size={17} color={Colors.amberWarning} /><Text style={[Type.body, styles.fill]}>{error}</Text></Pressable>}
       </ScrollView>
-      {messages.length === 0 && <View style={styles.suggestions}>{suggestions.map(([label, query]) =>
-        <Pressable key={label} accessibilityRole="button" style={styles.suggestion} onPress={() => void send(query)}><Text style={Type.caption}>{label}</Text></Pressable>
-      )}</View>}
+      {filteredSuggestions.length > 0 && (
+        <View>
+          <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.suggestions}>
+            {filteredSuggestions.map(([label, query]) => (
+              <Pressable key={label} accessibilityRole="button" style={styles.suggestion} onPress={() => void send(query)}>
+                <Text style={Type.caption}>{label}</Text>
+              </Pressable>
+            ))}
+          </ScrollView>
+        </View>
+      )}
       <View style={styles.composer}>
         <TextInput accessibilityLabel="Question" multiline value={input} onChangeText={setInput} placeholder="Ask a trip question" placeholderTextColor={Colors.slateText} style={styles.input} />
         <Pressable accessibilityRole="button" accessibilityLabel="Send question" disabled={busy || !input.trim()} onPress={() => void send()} style={[styles.send, (busy || !input.trim()) && styles.disabled]}><ArrowUp size={22} color={Colors.darkText} /></Pressable>
@@ -126,9 +142,9 @@ const styles = StyleSheet.create({
   message: { color: Colors.lightText, fontSize: 15, lineHeight: 23 },
   inline: { minHeight: 44, flexDirection: 'row', alignItems: 'center', gap: Space.sm },
   messageActions: { flexDirection: 'row', flexWrap: 'wrap' },
-  suggestions: { flexDirection: 'row', flexWrap: 'wrap', gap: Space.sm, paddingHorizontal: Space.lg },
-  suggestion: { minHeight: 44, justifyContent: 'center', paddingHorizontal: Space.md, borderRadius: Radius.sm, backgroundColor: Colors.cardBg },
-  composer: { padding: Space.md, flexDirection: 'row', alignItems: 'flex-end', gap: Space.sm },
+  suggestions: { flexDirection: 'row', gap: Space.sm, paddingHorizontal: Space.lg, paddingBottom: Space.sm, alignItems: 'center' },
+  suggestion: { height: 36, justifyContent: 'center', paddingHorizontal: Space.md, borderRadius: 18, backgroundColor: Colors.cardBg, borderWidth: 1, borderColor: Colors.cardBorder },
+  composer: { padding: Space.md, flexDirection: 'row', alignItems: 'flex-end', gap: Space.sm, borderTopWidth: StyleSheet.hairlineWidth, borderColor: Colors.cardBorder },
   input: { flex: 1, minHeight: 48, maxHeight: 120, color: Colors.lightText, backgroundColor: Colors.cardBg, borderRadius: Radius.md, paddingHorizontal: Space.md, paddingVertical: Space.sm, fontSize: 15 },
   send: { width: 48, height: 48, borderRadius: Radius.md, backgroundColor: Colors.expeditionLime, alignItems: 'center', justifyContent: 'center' },
   disabled: { opacity: 0.42 },

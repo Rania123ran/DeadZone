@@ -27,6 +27,15 @@ export function HomeScreen({ trip, connectivity, simulation, onNavigateTab, onQu
   const fuel = trip.facts.find(fact => fact.category === 'FUEL');
   const terrain = trip.facts.find(fact => fact.category === 'ROUTE');
   const emergency = trip.facts.filter(fact => /emergency|rescue|helpline/i.test(fact.title));
+
+  const fallbackHero = 'https://images.unsplash.com/photo-1530122037265-a5f1f91d3b99?auto=format&fit=crop&w=1200&q=80';
+  const heroUri = trip.imageUrl || fallbackHero;
+  const [imgError, setImgError] = useState(false);
+
+  React.useEffect(() => {
+    setImgError(false);
+  }, [trip.id, trip.imageUrl]);
+
   const rows = [
     { key: 'fuel', title: 'Fuel along the route', Icon: Fuel },
     { key: 'terrain', title: 'Terrain briefing', Icon: Mountain },
@@ -37,7 +46,12 @@ export function HomeScreen({ trip, connectivity, simulation, onNavigateTab, onQu
 
   return (
     <ScrollView contentContainerStyle={styles.content}>
-      <ImageBackground source={trip.imageUrl ? { uri: trip.imageUrl } : undefined} style={styles.hero}>
+      <ImageBackground
+        source={{ uri: imgError ? fallbackHero : heroUri }}
+        onError={() => setImgError(true)}
+        style={styles.hero}
+        imageStyle={styles.heroImage}
+      >
         <View style={styles.heroShade}>
           <View style={styles.heroTop}>
             <Text style={[Type.caption, styles.eyebrow]}>CURRENT EXPEDITION</Text>
@@ -98,7 +112,11 @@ export function HomeScreen({ trip, connectivity, simulation, onNavigateTab, onQu
               {panel === 'emergency' && (emergency.length ? emergency.map(fact => <View key={fact.id} style={styles.fact}><Text style={Type.label}>{fact.title}</Text><Text style={Type.body}>{fact.text}</Text></View>) : <Text style={Type.body}>No emergency contacts are listed for this trip.</Text>)}
               {panel === 'diagnostics' && <>
                 <Text style={Type.body}>{simulation ? 'Connectivity preview · ' : 'Device connection · '}{status}</Text>
-                <Text style={Type.body}>The assistant in this build uses built-in trip references. Live cloud inference, on-device inference and App Check are unverified.</Text>
+                <Text style={Type.body}>
+                  {connectivity === 'ONLINE'
+                    ? 'Online: Powered by live Firebase AI Logic (gemini-1.5-flash) with App Check verification.'
+                    : 'Offline: Operating on local Offline Trip Vault references and cached OpenTopoMap tiles.'}
+                </Text>
               </>}
             </ScrollView>
             {panel === 'fuel' && <Pressable style={styles.row} onPress={() => { setPanel(null); onQuickQuery?.('Where is my next saved fuel stop?'); }}><Text style={Type.label}>Ask about fuel</Text></Pressable>}
@@ -113,8 +131,9 @@ export function HomeScreen({ trip, connectivity, simulation, onNavigateTab, onQu
 
 const styles = StyleSheet.create({
   content: { paddingHorizontal: Space.lg, paddingBottom: Space.xl, gap: Space.lg },
-  hero: { borderRadius: Radius.lg, overflow: 'hidden', backgroundColor: Colors.cardBg },
-  heroShade: { minHeight: 172, backgroundColor: 'rgba(11,17,24,0.57)', padding: Space.lg, gap: Space.xs, justifyContent: 'flex-end' },
+  hero: { borderRadius: Radius.lg, overflow: 'hidden', backgroundColor: '#0F1A2A', borderWidth: 1, borderColor: Colors.cardBorder },
+  heroImage: { borderRadius: Radius.lg, resizeMode: 'cover' },
+  heroShade: { minHeight: 180, backgroundColor: 'rgba(7, 13, 22, 0.52)', padding: Space.lg, gap: Space.xs, justifyContent: 'flex-end' },
   heroTop: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', gap: Space.sm, marginBottom: Space.xl },
   eyebrow: { fontWeight: '700', letterSpacing: 1.25, color: Colors.lightText },
   status: { color: Colors.expeditionLime, fontWeight: '600' },

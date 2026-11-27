@@ -111,7 +111,17 @@ export const OfflineTopoMap: React.FC<Props> = ({
       <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
       <style>
         body, html { margin: 0; padding: 0; height: 100%; width: 100%; background: #070D16; overflow: hidden; }
-        #map { height: 100%; width: 100%; background: #070D16; z-index: 1; }
+        #map {
+          height: 100%;
+          width: 100%;
+          background: #0D1826;
+          background-image:
+            radial-gradient(circle at 50% 50%, rgba(56, 189, 248, 0.12) 0%, transparent 70%),
+            linear-gradient(rgba(255, 255, 255, 0.05) 1px, transparent 1px),
+            linear-gradient(90deg, rgba(255, 255, 255, 0.05) 1px, transparent 1px);
+          background-size: 100% 100%, 28px 28px, 28px 28px;
+          z-index: 1;
+        }
         .custom-pin {
           width: 30px;
           height: 30px;
@@ -159,23 +169,73 @@ export const OfflineTopoMap: React.FC<Props> = ({
           attributionControl: true
         }).setView([targetLat, targetLon], isNav ? 12 : 9);
 
-        var topoLayer = L.tileLayer('https://{s}.tile.opentopomap.org/{z}/{x}/{y}.png', { maxZoom: 17, subdomains: 'abc', attribution: 'OpenTopoMap · OpenStreetMap contributors' });
-        var streetLayer = L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19, attribution: 'OpenStreetMap contributors' });
-        var satelliteLayer = L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', { maxZoom: 19, attribution: 'Esri imagery' });
+        L.TileLayer.Offline = L.TileLayer.extend({
+          createTile: function (coords, done) {
+            var tile = document.createElement('img');
+            L.DomEvent.on(tile, 'load', L.bind(this._tileOnLoad, this, done, tile));
+            L.DomEvent.on(tile, 'error', L.bind(this._tileOnError, this, done, tile));
+
+            var url = this.getTileUrl(coords);
+            tile.crossOrigin = 'anonymous';
+
+            if ('caches' in window) {
+              caches.open('deadzone-map-tiles').then(function(cache) {
+                cache.match(url).then(function(response) {
+                  if (response) {
+                    response.blob().then(function(blob) {
+                      tile.src = URL.createObjectURL(blob);
+                    });
+                  } else {
+                    tile.src = url;
+                    if (!isOffline && navigator.onLine !== false) {
+                      fetch(url, { mode: 'cors' }).then(function(res) {
+                        if (res.ok) cache.put(url, res.clone());
+                      }).catch(function() {});
+                    }
+                  }
+                }).catch(function() {
+                  tile.src = url;
+                });
+              }).catch(function() {
+                tile.src = url;
+              });
+            } else {
+              tile.src = url;
+            }
+
+            tile.onerror = function() {
+              tile.src = "data:image/gif;base64,R0lGODlhAQABAAD/ACwAAAAAAQABAAACADs=";
+            };
+
+            return tile;
+          }
+        });
+
+        var topoLayer = new L.TileLayer.Offline('https://server.arcgisonline.com/ArcGIS/rest/services/World_Topo_Map/MapServer/tile/{z}/{y}/{x}', {
+          maxZoom: 19,
+          attribution: 'Esri Topo · OpenStreetMap'
+        });
+        var streetLayer = new L.TileLayer.Offline('https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}', {
+          maxZoom: 19,
+          attribution: 'Esri Street · OpenStreetMap'
+        });
+        var satelliteLayer = new L.TileLayer.Offline('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', {
+          maxZoom: 19,
+          attribution: 'Esri Imagery'
+        });
 
         var currentLayer = '${mapLayer}' === 'Topo' ? topoLayer : '${mapLayer}' === 'Street' ? streetLayer : satelliteLayer;
+        currentLayer.addTo(map);
 
-        function watchLayer(layer) {
-          layer.on('tileerror', function() {
-            window.ReactNativeWebView.postMessage(JSON.stringify({ type: 'TILES_UNAVAILABLE' }));
-          });
-        }
-        [topoLayer, streetLayer, satelliteLayer].forEach(watchLayer);
-        if (!isOffline) currentLayer.addTo(map);
+        window.recenterMap = function() {
+          if (fullBounds && fullBounds.isValid()) {
+            map.fitBounds(fullBounds, { padding: [32, 32], maxZoom: 13 });
+          } else {
+            map.setView([targetLat, targetLon], 12);
+          }
+        };
 
-        window.recenterMap = function() { map.setView([targetLat, targetLon], 12); };
         window.updateLayer = function(layerName) {
-          if (isOffline) return;
           map.removeLayer(currentLayer);
           currentLayer = layerName === 'Topo' ? topoLayer : layerName === 'Street' ? streetLayer : satelliteLayer;
           currentLayer.addTo(map);
@@ -183,7 +243,10 @@ export const OfflineTopoMap: React.FC<Props> = ({
 
         var stops = ${stopsJson};
         var resources = ${resourcesJson};
-        var stopBounds = L.latLngBounds(stops.map(function(stop) { return [stop.coordinate.latitude, stop.coordinate.longitude]; }));
+
+        var allCoords = [];
+        stops.forEach(function(s) { if (s && s.coordinate) allCoords.push([s.coordinate.latitude, s.coordinate.longitude]); });
+        resources.forEach(function(r) { if (r && r.coordinate) allCoords.push([r.coordinate.latitude, r.coordinate.longitude]); });
 
         stops.forEach(function(stop, index) {
           var lat = stop.coordinate.latitude;
@@ -231,9 +294,12 @@ export const OfflineTopoMap: React.FC<Props> = ({
         if (roadPoints.length > 1) {
           L.polyline(roadPoints, { color: '#0B1118', weight: 8, interactive: false }).addTo(map);
           L.polyline(roadPoints, { color: '#C5E86C', weight: 4, interactive: false }).addTo(map);
+          allCoords = allCoords.concat(roadPoints);
         }
-        if (!isNav && stopBounds.isValid()) {
-          map.fitBounds(roadPoints.length > 1 ? L.latLngBounds(roadPoints) : stopBounds, { padding: [36, 36], maxZoom: 12 });
+
+        var fullBounds = L.latLngBounds(allCoords);
+        if (!isNav && fullBounds.isValid()) {
+          map.fitBounds(fullBounds, { padding: [32, 32], maxZoom: 13 });
         }
         setTimeout(function() { map.invalidateSize(); }, 200);
         window.ReactNativeWebView.postMessage(JSON.stringify({ type: 'MAP_READY' }));
@@ -353,6 +419,7 @@ export const OfflineTopoMap: React.FC<Props> = ({
           scrollEnabled={false}
           javaScriptEnabled={true}
           domStorageEnabled={true}
+          userAgent="Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Mobile Safari/537.36"
           onMessage={(event) => {
             try {
               const data = JSON.parse(event.nativeEvent.data);
@@ -373,7 +440,7 @@ export const OfflineTopoMap: React.FC<Props> = ({
           }}
         /> : <Text style={styles.mapMessageText}>No mapped stops for this trip.</Text>}
         {center && <View pointerEvents="box-none" style={styles.mapMessage}>
-          <Text style={styles.mapMessageText}>{mapStatus === 'loading' ? 'Loading map…' : mapStatus === 'unavailable' ? 'Map could not initialize.' : isOffline ? 'Offline · map tiles unavailable' : mapStatus === 'tiles' ? 'Some map tiles could not load.' : road ? 'Road route · ' + road.distanceKm.toFixed(1) + ' km (OSRM)' : trip.stops.length < 2 ? 'Add mapped stops to calculate a road route.' : travelMode !== 'car' ? 'Road routing is available for driving.' : roadLoading ? 'Calculating road route…' : 'Road route unavailable. Saved stops are shown.'}</Text>
+          <Text style={styles.mapMessageText}>{mapStatus === 'loading' ? 'Loading map…' : mapStatus === 'unavailable' ? 'Map could not initialize.' : isOffline && mapStatus === 'tiles' ? 'Offline · map tiles unavailable' : mapStatus === 'tiles' ? 'Some map tiles could not load.' : road ? 'Road route · ' + road.distanceKm.toFixed(1) + ' km (OSRM)' : trip.stops.length < 2 ? 'Add mapped stops to calculate a road route.' : travelMode !== 'car' ? 'Road routing is available for driving.' : roadLoading ? 'Calculating road route…' : 'Road route unavailable. Saved stops are shown.'}</Text>
           {!isOffline && (mapStatus === 'tiles' || mapStatus === 'unavailable') && <TouchableOpacity accessibilityRole="button" accessibilityLabel="Retry map" onPress={() => { setMapStatus('loading'); setMapAttempt(attempt => attempt + 1); }}><RotateCcw size={19} color={Colors.lightText} /></TouchableOpacity>}
           {!isOffline && mapStatus === 'ready' && travelMode === 'car' && trip.stops.length >= 2 && !road && !roadLoading &&
             <TouchableOpacity accessibilityRole="button" accessibilityLabel="Retry road route" onPress={() => setRoadAttempt(attempt => attempt + 1)}><RotateCcw size={19} color={Colors.lightText} /></TouchableOpacity>}
