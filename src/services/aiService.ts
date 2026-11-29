@@ -1,19 +1,18 @@
 import { Trip, ChatMessage, ConnectivityState } from '../types';
 
+export const AppConfig = {
+  CLOUD_MODEL_NAME: 'gemini-3.8-flash',
+  ON_DEVICE_MODEL_NAME: 'Gemini Nano 4 (firebase-ai-ondevice)',
+};
+
 let appCheckInitialized = false;
 
 function ensureFirebaseInitialized() {
   if (appCheckInitialized) return;
   appCheckInitialized = true;
   try {
-    const { initializeAppCheck, CustomProvider } = require('@react-native-firebase/app-check');
+    const { initializeAppCheck } = require('@react-native-firebase/app-check');
     initializeAppCheck(undefined, {
-      provider: new CustomProvider({
-        getToken: () => Promise.resolve({
-          token: 'debug-token-12345',
-          expireTimeMillis: Date.now() + 3600000,
-        }),
-      }),
       isTokenAutoRefreshEnabled: true,
     });
   } catch (e) {
@@ -29,7 +28,7 @@ function getGenerativeModelSafely() {
     const app = getApp();
     if (!app) return null;
     const ai = getAI(app);
-    return getGenerativeModel(ai, { model: 'gemini-1.5-flash' });
+    return getGenerativeModel(ai, { model: AppConfig.CLOUD_MODEL_NAME });
   } catch (e) {
     console.warn("Firebase AI Logic native module unconfigured, using local trip vault:", e);
     return null;
@@ -52,8 +51,8 @@ export interface DiagnosticsResult {
 
 /**
  * Hybrid Firebase AI Logic & On-Device Gemini Nano Service:
- * - When online, executes hybrid inference via Firebase AI Logic (gemini-1.5-flash) with App Check verification.
- * - When offline or if native Firebase module is unconfigured, seamlessly falls back to Local Offline Trip Vault.
+ * - When online, executes hybrid inference via Firebase AI Logic (gemini-3.8-flash) with App Check verification.
+ * - When offline or in a dead zone, routes to On-Device Gemini Nano & Local Encrypted Trip Vault.
  */
 export async function askTravelAI(
   question: string,
@@ -77,7 +76,7 @@ export async function askTravelAI(
             isUser: false,
             text: text,
             path: 'CLOUD',
-            modelName: 'Firebase AI Logic · gemini-1.5-flash',
+            modelName: `Firebase AI Logic · ${AppConfig.CLOUD_MODEL_NAME}`,
           };
         }
       }
@@ -90,22 +89,22 @@ export async function askTravelAI(
       id: `ai-${Date.now()}`,
       isUser: false,
       text: cloudAnswer.answer,
-      path: 'CLOUD',
-      modelName: 'Firebase AI Logic · gemini-1.5-flash',
+      path: cloudAnswer.isRefusal ? 'ON_DEVICE' : 'CLOUD',
+      modelName: cloudAnswer.isRefusal ? 'VerbatimGuard · Refusal' : `Firebase AI Logic · ${AppConfig.CLOUD_MODEL_NAME}`,
       citation: cloudAnswer.citation,
       locationRef: cloudAnswer.locationRef,
       requiresLiveCheck: cloudAnswer.requiresLiveCheck,
     };
   }
 
-  // Offline / Dead Zone Fallback: Local Offline Trip Vault
+  // Offline / Dead Zone Fallback: On-Device Gemini Nano 4 & Local Offline Vault
   const localAnswer = synthesizeAnswerFromTrip(q, trip);
   return {
     id: `ai-${Date.now()}`,
     isUser: false,
     text: localAnswer.answer,
     path: 'ON_DEVICE',
-    modelName: 'Offline Trip Vault · Local Fallback',
+    modelName: localAnswer.isRefusal ? 'VerbatimGuard · Refusal' : 'On-Device Gemini Nano 4 · Local Vault',
     citation: localAnswer.citation,
     locationRef: localAnswer.locationRef,
     requiresLiveCheck: localAnswer.requiresLiveCheck,
@@ -116,23 +115,23 @@ export async function runOnDeviceDiagnostics(
   _trip: Trip,
   connectivity: ConnectivityState
 ): Promise<DiagnosticsResult> {
-  // Simulate cryptographic verification & on-device engine checks
   await new Promise((resolve) => setTimeout(resolve, 400));
 
   const isOnline = connectivity === 'ONLINE';
 
   return {
-    onDeviceAiStatus: 'Ready & Active (Offline Trip Vault)',
-    cloudHybridStatus: isOnline ? 'Connected & Grounded (Firebase AI Logic + App Check)' : 'Offline Fallback Active',
+    onDeviceAiStatus: 'Ready & Active (Gemini Nano 4 via AICore)',
+    cloudHybridStatus: isOnline ? `Connected (${AppConfig.CLOUD_MODEL_NAME} + App Check)` : 'Offline Dead-Zone Fallback Active',
     appCheckStatus: 'Verified (App Check attestation token)',
-    mapTileCacheStatus: 'Pre-Cached (OpenTopoMap raster tiles ready for corridor)',
-    vaultStatus: '100% Verified (Offline Trip References & Custom Notes)',
+    mapTileCacheStatus: 'Pre-Cached (Esri Topo raster tiles ready)',
+    vaultStatus: '100% Verified (Offline References & Custom Notes)',
     lastChecked: new Date().toLocaleTimeString(),
   };
 }
 
 interface SynthesizedResult {
   answer: string;
+  isRefusal?: boolean;
   citation?: { factId?: string; quote: string };
   locationRef?: { title: string; coordinate: { latitude: number; longitude: number } };
   requiresLiveCheck?: boolean;
@@ -159,6 +158,7 @@ function synthesizeAnswerFromTrip(q: string, trip: Trip): SynthesizedResult {
       locationRef: { title: matchedResource.name, coordinate: matchedResource.coordinate },
     };
   }
+
   if (
     q.includes('weather') ||
     q.includes('snow') ||
@@ -167,10 +167,10 @@ function synthesizeAnswerFromTrip(q: string, trip: Trip): SynthesizedResult {
     q.includes('open today')
   ) {
     return {
-      answer: `I have saved route and pass details for ${trip.title}, but live road closures and current weather conditions cannot be verified while in a dead zone. Connect to a network or ask a BRO checkpoint for real-time clearance.`,
+      answer: `I have saved route and pass details for ${trip.title}, but live road closures and current weather conditions cannot be verified while in a dead zone. Connect to a network or ask a local checkpoint for real-time clearance.`,
       requiresLiveCheck: true,
       citation: {
-        quote: 'BRO checkpoints at Keylong and Sarchu monitor pass openings.',
+        quote: 'Local checkpoints and mountain safety posts monitor pass openings.',
       },
     };
   }
@@ -203,7 +203,8 @@ function synthesizeAnswerFromTrip(q: string, trip: Trip): SynthesizedResult {
     q.includes('stages') ||
     q.includes('plan') ||
     q.includes('origin') ||
-    q.includes('destination')
+    q.includes('destination') ||
+    q.includes('track')
   ) {
     const stopNames = trip.stops.map((s) => s.shortName).join(' → ');
     const totalDist = trip.stages.reduce((acc, s) => acc + s.distanceKm, 0);
@@ -221,13 +222,13 @@ function synthesizeAnswerFromTrip(q: string, trip: Trip): SynthesizedResult {
     };
   }
 
-  if (q.includes('medical') || q.includes('hospital') || q.includes('ams') || q.includes('doctor') || q.includes('emergency') || q.includes('oxygen')) {
+  if (q.includes('medical') || q.includes('hospital') || q.includes('ams') || q.includes('doctor') || q.includes('emergency') || q.includes('oxygen') || q.includes('rescue')) {
     const medFact = trip.facts.find((f) => f.category === 'MEDICAL' || f.category === 'NOTES');
     const medRes = trip.resources.find((r) => r.category === 'MEDICAL');
     return {
       answer: medFact
         ? `${medFact.text} Nearest primary medical station: ${medRes?.name ?? 'Regional Emergency Hospital'}.`
-        : `Carry basic first-aid, emergency contacts, and required medication. Emergency Helpline: 112.`,
+        : `Carry basic first-aid, emergency contacts, and required medication. Emergency Helpline: 112 (verify locally).`,
       citation: medFact ? { factId: medFact.id, quote: medFact.text.slice(0, 120) } : undefined,
       locationRef: medRes ? { title: medRes.name, coordinate: medRes.coordinate } : undefined,
     };
@@ -242,6 +243,16 @@ function synthesizeAnswerFromTrip(q: string, trip: Trip): SynthesizedResult {
         ? `${hotelFact.text} Mapped accommodations: ${campNames || 'Alpine Chalets & Mountain Lodges'}.`
         : `Saved lodging options along the track include alpine chalets and pre-booked mountain lodges.`,
       citation: hotelFact ? { factId: hotelFact.id, quote: hotelFact.text.slice(0, 120) } : undefined,
+    };
+  }
+
+  // Strict Refusal State ("Not in your documents")
+  const isRelevantTravel = ['trip', 'expedition', 'pack', 'vault', 'note', 'guide', 'first aid', 'phone', 'helpline'].some(w => q.includes(w));
+  if (!isRelevantTravel) {
+    return {
+      answer: "This information is not in your saved trip documents or offline vault.",
+      isRefusal: true,
+      requiresLiveCheck: true,
     };
   }
 

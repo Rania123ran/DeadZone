@@ -84,13 +84,20 @@ export function AssistantScreen({ trip, connectivity, simulation, draftQuestion,
         {messages.map(message => {
           const expanded = Boolean(sources[message.id]);
           return <View key={message.id} style={[styles.bubble, message.isUser ? styles.user : styles.assistant]}>
+            {!message.isUser && message.modelName && (
+              <View style={styles.badgeRow}>
+                <Text style={styles.sourceBadgeText}>
+                  {message.path === 'CLOUD' ? '☁️ Cloud' : '⚡ On-Device'} · {message.modelName}
+                </Text>
+              </View>
+            )}
             <Text selectable style={styles.message}>{message.text}</Text>
             {!message.isUser && <>
               {message.citation?.quote && <>
                 <Pressable accessibilityRole="button" accessibilityState={{ expanded }} style={styles.inline}
                   onPress={() => setSources(previous => ({ ...previous, [message.id]: !expanded }))}>
                   {expanded ? <ChevronUp color={Colors.slateText} size={17} /> : <ChevronDown color={Colors.slateText} size={17} />}
-                  <Text style={Type.caption}>Trip reference</Text>
+                  <Text style={Type.caption}>Trip reference quote</Text>
                 </Pressable>
                 {expanded && <Text selectable style={Type.body}>{message.citation.quote}</Text>}
               </>}
@@ -139,6 +146,8 @@ const styles = StyleSheet.create({
   bubble: { padding: Space.md, borderRadius: Radius.md, maxWidth: '94%' },
   user: { alignSelf: 'flex-end', backgroundColor: Colors.expeditionLimeDark },
   assistant: { alignSelf: 'flex-start', backgroundColor: Colors.cardBg },
+  badgeRow: { marginBottom: 4, paddingHorizontal: 6, paddingVertical: 2, borderRadius: 6, backgroundColor: 'rgba(56, 189, 248, 0.12)', alignSelf: 'flex-start' },
+  sourceBadgeText: { fontSize: 10, fontWeight: '800', color: Colors.skyBlue },
   message: { color: Colors.lightText, fontSize: 15, lineHeight: 23 },
   inline: { minHeight: 44, flexDirection: 'row', alignItems: 'center', gap: Space.sm },
   messageActions: { flexDirection: 'row', flexWrap: 'wrap' },
