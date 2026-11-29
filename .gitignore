@@ -1,38 +1,28 @@
-*.iml
-.gradle
-local.properties
-/.idea/
-.DS_Store
-build/
-/captures
-.externalNativeBuild
-.cxx
-*.apk
-*.aab
-.kotlin/
-
-# App Check & Firebase Secrets
-app/google-services.json
-core/google-services.json
-
-# Node / JS artifacts from earlier exploration
+# React Native ignore rules
 node_modules/
+.expo/
 dist/
+npm-debug.*
+*.jks
+*.p8
+*.p12
+*.key
+*.mobileprovision
+*.orig.*
+veda
+.idea/
+.DS_Store
 .env
 .env.local
-
-# Safety guardrails for hackathon
-.DS_Store
-node_modules/
+.env.development.local
+.env.test.local
+.env.production.local
+.metro-health-check*
 **/build/
 .gradle/
 .cxx/
 *.apk
 *.aab
-local.properties
 **/local.properties
-google-services.json
 **/google-services.json
-.env
-.metro-health-check*
 **/debug.keystore
